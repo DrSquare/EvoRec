@@ -3,8 +3,8 @@
 | two-tower model | NDCG@10 | 95% interval | Recall@10, new titles | novelty (bits) |
 |---|---|---|---|---|
 | IDs only (collaborative) | 0.192 | 0.183 to 0.202 | 0.000 | 8.412 |
-| metadata only (content) | 0.172 | 0.163 to 0.182 | 0.113 | 9.016 |
-| both (hybrid) | 0.189 | 0.180 to 0.199 | 0.116 | 8.859 |
+| metadata only (content) | 0.172 | 0.163 to 0.181 | 0.116 | 9.018 |
+| both (hybrid) | 0.189 | 0.180 to 0.199 | 0.113 | 8.859 |
 | hybrid, logQ estimated from the stream | 0.150 | 0.141 to 0.159 | 0.065 | 9.203 |
 | hybrid, copies of the positive masked | 0.188 | 0.179 to 0.198 | 0.119 | 8.878 |
 | hybrid, no logQ in training | 0.060 | 0.054 to 0.066 | 0.030 | 11.532 |

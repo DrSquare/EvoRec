@@ -76,7 +76,7 @@ Every row links a section of the series to its implementation, an example, and a
 | 6. Baselines first, on a temporal holdout | `benchmark` | `benchmark.py` | `test_evaluation.py` |
 | 6. One integration, then p95 latency and cost | `ranking.fit_ranker(extra=...)` | `part5_adoption_path.py` | - |
 | 8. A holdout group without personalization | `HeronConfig(holdout_share=...)` | `part5_causal.py` | - |
-| 8. Same catalog and K, four cohort cells | `benchmark.evaluate`, `benchmark.cohort_table` | `benchmark.py` | `test_evaluation.py` |
+| 8. Same catalog and K, four cohort cells | `serving.hide_unavailable`, `benchmark.evaluate`, `benchmark.cohort_table` | `benchmark.py` | `test_evaluation.py` |
 
 ## One rule that differs from the article on purpose
 

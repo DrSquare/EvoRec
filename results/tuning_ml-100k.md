@@ -4,10 +4,10 @@ NDCG@10, Recall@10, and MRR on the validation period.
 
 | model | settings | ndcg | recall | mrr |
 |---|---|---|---|---|
-| popularity | window_days=3 | 0.0425 | 0.0339 | 0.0805 |
-| popularity | window_days=7 | 0.0536 | 0.0527 | 0.1133 |
-| popularity | window_days=14 | 0.0576 | 0.0599 | 0.1262 |
-| popularity | window_days=None | 0.0746 | 0.0725 | 0.1686 |
+| popularity | window_days=3 | 0.0443 | 0.0375 | 0.0805 |
+| popularity | window_days=7 | 0.0561 | 0.0553 | 0.1133 |
+| popularity | window_days=14 | 0.0588 | 0.0619 | 0.1262 |
+| popularity | window_days=None | 0.0747 | 0.0726 | 0.1686 |
 | item CF | n_neighbors=50, shrinkage=10 | 0.1550 | 0.1634 | 0.2791 |
 | item CF | n_neighbors=50, shrinkage=50 | 0.1502 | 0.1589 | 0.2787 |
 | item CF | n_neighbors=200, shrinkage=10 | 0.1517 | 0.1606 | 0.2714 |
