@@ -11,7 +11,7 @@
 
 | model | Recall@10, full | Recall@10, 100 negatives | MRR, full | MRR, 100 negatives |
 |---|---|---|---|---|
-| popularity | 0.118 | 0.417 | 0.050 | 0.199 |
+| popularity | 0.120 | 0.417 | 0.050 | 0.199 |
 | item-to-item | 0.259 | 0.659 | 0.121 | 0.351 |
 | implicit MF | 0.250 | 0.666 | 0.119 | 0.350 |
 | BPR | 0.256 | 0.680 | 0.118 | 0.355 |

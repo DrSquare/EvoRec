@@ -72,9 +72,9 @@ The event model can also rank new titles from their metadata. Its Recall@10 for 
 Part 4 reports that Netflix improved cached lists by training on several future titles instead of the next one. Figure 3 below repeats the idea on Heron.
 
 ![Figure 3](results/figures/cache_age.png)
-Figure 3. MRR of the next new title by the age of the cached list, on three simulated logs. Bands are 95% intervals that resample members.
+Figure 3. MRR of the next new title by the age of the cached list, on three simulated logs. The models are trained once, and scoring starts 48 hours later, so that no list is older than its model. Bands are 95% intervals that resample members.
 
-I could not reproduce the gain. With fresh lists, a half-life of 12 hours is worse than the next-title objective by 0.013. The gap shrinks with the age of the cache, and at 48 hours it is 0.0015 (95% interval 0.0000 to 0.0028). A half-life of 48 hours is worse at every age. The direction agrees with the Netflix post, and the win does not. Please note that my target is the next new title, while Netflix evaluated three tasks of its own.
+I could not reproduce the gain. With fresh lists, a half-life of 12 hours is worse than the next-title objective by 0.013. The gap shrinks with the age of the cache, and at 48 hours it is 0.0018 (95% interval 0.0003 to 0.0034). A half-life of 48 hours is worse at every age. The direction agrees with the Netflix post, and the win does not. Please note that my target is the next new title, while Netflix evaluated three tasks of its own.
 
 My first run did show a small win at 48 hours. It went away when I corrected the evaluation, by leaving out the plays that the player started by itself and by letting the model see plays that had started but not ended. Two more logs did not bring it back.
 
