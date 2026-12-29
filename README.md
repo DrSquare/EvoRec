@@ -133,3 +133,7 @@ The articles contain the full list. The implementations follow these papers most
 15. Xu, Q., Hsiao, K.-J., Bhattacharya, M. Towards Generalizable and Efficient Large-Scale Generative Recommenders. Netflix Technology Blog, 2026.
 16. Yi, X., Yang, J., Hong, L., et al. Sampling-Bias-Corrected Neural Modeling for Large Corpus Item Recommendations. RecSys, 2019.
 17. Zielnicki, K., Aridor, G., Bibaut, A., et al. The Value of Personalized Recommendations: Evidence from Netflix. arXiv:2511.07280, 2025.
+
+## 10. License
+
+The code is released under the [MIT License](LICENSE). MovieLens-100K is not part of this repository and has its own terms (Section 7).
