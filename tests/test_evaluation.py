@@ -230,3 +230,24 @@ def test_a_hidden_target_is_a_miss():
     assert r.per_user[["ndcg", "recall", "mrr"]].to_numpy().tolist() == [[0.0, 0.0, 0.0]]
     fresh = evaluate_at_cache_age(Fixed([1, 1, 1, 1]), d, 10.0, 0.0, ok)
     assert fresh["mrr"].tolist() == [0.0] and fresh["recall@10"].tolist() == [0.0]
+
+
+def test_fresh_recall_follows_the_list_that_is_shown():
+    """19 tied candidates, 10 places: the average rank is 10 for all, but only 10 are shown."""
+    n = 19
+    for target, shown in ((3, 1.0), (15, 0.0)):
+        d = plays([1, 0], [0, target], [0, 20], table(n))
+        r = evaluate_at_cache_age(Fixed(np.zeros(n)), d, 10.0, 0.0)
+        assert r["mrr"].tolist() == [1 / 10]  # ties count half in the rank
+        assert r["recall@10"].tolist() == [shown]
+
+
+def test_a_cached_list_may_not_come_from_a_younger_model():
+    """A model trained until hour 24 cannot have computed a list at hour 20."""
+    d = plays([0] * 4, [0, 1, 2, 3], [0, 10, 30, 80], table(5))
+    m = Fixed([5, 4, 3, 2, 1])
+    with pytest.raises(ValueError, match="trained"):
+        evaluate_at_cache_age(m, d, 24.0, 10.0, trained_until=24.0)
+    r = evaluate_at_cache_age(m, d, 34.0, 10.0, trained_until=24.0)
+    assert d.item[r["play"]].tolist() == [3]
+    assert (m.asked[-1].as_of >= 24.0).all()

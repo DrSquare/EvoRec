@@ -17,6 +17,7 @@ from evorec.metrics import (
     recall_at_k,
     reciprocal_rank,
     sampled_rank_of,
+    top_k,
 )
 from evorec.mf import BPRMF, ImplicitALS
 from evorec.serving import make_queries
@@ -107,7 +108,7 @@ def main() -> None:
         real.append(
             {
                 "model": name,
-                "Recall@10, full": float((full <= 10).mean()),
+                "Recall@10, full": float((top_k(s, 10) == first[:, None]).any(1).mean()),
                 "Recall@10, 100 negatives": float((few <= 10).mean()),
                 "MRR, full": float((1 / full).mean()),
                 "MRR, 100 negatives": float((1 / few).mean()),

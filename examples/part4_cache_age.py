@@ -59,6 +59,10 @@ def main() -> None:
     ]
     print(table(rows, 2))
 
+    # The oldest list must have been computed after training ended, and every cache age must be
+    # scored on the same plays. So the test starts max(AGES) hours after the cutoff.
+    cutoff = TEST_DAY * 24
+    start = cutoff + max(AGES)
     runs: dict = {}
     for w in range(worlds):
         log = heron(w)
@@ -67,7 +71,7 @@ def main() -> None:
         for name, m in models(w).items():
             m.fit(split.train)
             for age in AGES:
-                r = evaluate_at_cache_age(m, data, TEST_DAY * 24, age, eligible)
+                r = evaluate_at_cache_age(m, data, start, age, eligible, trained_until=cutoff)
                 runs.setdefault((name, age), []).append(r)
             print(f"  world {w}: {name}", flush=True)
     names = list(models(0))
@@ -105,7 +109,8 @@ def main() -> None:
     save(
         "part4_cache_age.md",
         f"# Part 4: MRR of the next new title by cache age\n\nSimulated logs: {worlds}. Each one has"
-        " its own members, titles, and model seed. 95% intervals resample members.\n\n"
+        " its own members, titles, and model seed. Models are trained on days 0 to 34, and all ages are"
+        f" scored on the same plays from day {start // 24} on. 95% intervals resample members.\n\n"
         + text
         + "\n\n## Multi-token minus next title only, paired by play\n\n"
         + table(diff),
