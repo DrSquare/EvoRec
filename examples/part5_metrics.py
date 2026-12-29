@@ -101,7 +101,7 @@ def main() -> None:
     for name, m in models.items():
         m.fit(split.train)
         results[name] = evaluate(name, m, split, eligible=eligible)
-        s = np.where(seen | ~eligible[users], -1e9, m.score_queries(q))
+        s = np.where(seen | ~eligible[users], -np.inf, m.score_queries(q))
         full = rank_of(s, first)
         few = sampled_rank_of(s, first, 100, rng)
         real.append(

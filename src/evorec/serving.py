@@ -77,6 +77,21 @@ def make_queries(
     return Queries(data, user, as_of, shown_at, np.asarray(device), rows)
 
 
+def hide_unavailable(
+    scores: np.ndarray, q: Queries, eligible: np.ndarray | None = None
+) -> np.ndarray:
+    """Set titles to -inf that the member cannot be shown: not released by ``shown_at``, or not
+    eligible (members x titles mask, e.g., licensing or maturity).
+
+    The evaluation calls this for every model. Some models also mask unreleased titles inside
+    their own softmax. If the others did not, they would be ranked against a larger catalog.
+    """
+    ok = q.data.items.release[None] <= q.shown_at[:, None]
+    if eligible is not None:
+        ok = ok & eligible[q.user]
+    return np.where(ok, scores, -np.inf)
+
+
 def evaluate_at_cache_age(
     model, data: Interactions, start: float, cache_age: float, eligible=None, k: int = 10
 ) -> dict[str, np.ndarray]:
@@ -103,16 +118,16 @@ def evaluate_at_cache_age(
     seen_rows = data.histories()
     rr, hit = np.empty(len(plays)), np.empty(len(plays))
     for part in np.array_split(np.arange(len(plays)), len(plays) // 512 + 1):
-        s = np.asarray(model.score_queries(q.take(part)), dtype=float).copy()
+        s = np.asarray(model.score_queries(q.take(part)), dtype=float)
+        s = hide_unavailable(s, q.take(part), eligible)
         for r, j in enumerate(part):
             mine = seen_rows[q.user[j]]
             s[r, data.item[mine[data.ts[mine] < q.as_of[j]]]] = -np.inf
         target = data.item[plays[part]]
-        if eligible is not None:
-            s[~eligible[q.user[part]]] = -np.inf
         st = s[np.arange(len(part)), target][:, None]
         rank = 1 + (s > st).sum(1) + 0.5 * ((s == st).sum(1) - 1)
-        rr[part], hit[part] = 1 / rank, rank <= k
+        found = np.isfinite(st[:, 0])  # a hidden target is a miss, not a tie among hidden titles
+        rr[part], hit[part] = np.where(found, 1 / rank, 0.0), found & (rank <= k)
     return {
         "mrr": rr,
         f"recall@{k}": hit,

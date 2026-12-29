@@ -45,6 +45,7 @@ def test_contract(name, fitted, small_log, small_split):
     assert 0 <= r.summary()["ndcg"] <= 1
     seen = small_split.seen_mask()
     for u, row in zip(r.per_user["user"], r.lists):
+        row = row[row >= 0]
         assert not seen[u, row].any() and eligible[u, row].all()
     cells = cohort_table(r)
     assert cells["targets"].sum() == sum(map(len, small_split.targets().values()))

@@ -54,8 +54,13 @@ def top_k(scores: np.ndarray, k: int) -> np.ndarray:
     """Indices of the k best scores per row, best first. Ties go to the lower index."""
     scores = np.atleast_2d(scores)
     k = min(k, scores.shape[1])
-    part = np.argpartition(-scores, k - 1, axis=1)[:, :k]
-    part.sort(axis=1)
+    # A partition alone would pick arbitrary titles when a tie straddles position k. Use it only
+    # to find the k-th best score, then fill the remaining places with the lowest tied indices.
+    kth = np.partition(scores, -k, axis=1)[:, [-k]]
+    above, tied = scores > kth, scores == kth
+    room = k - above.sum(1, keepdims=True)
+    chosen = above | (tied & (np.cumsum(tied, axis=1) <= room))
+    part = np.nonzero(chosen)[1].reshape(len(scores), k)  # increasing within each row
     order = np.argsort(-np.take_along_axis(scores, part, 1), axis=1, kind="stable")
     return np.take_along_axis(part, order, 1)
 
@@ -69,17 +74,18 @@ def rank_of(scores: np.ndarray, target: np.ndarray) -> np.ndarray:
 def sampled_rank_of(
     scores: np.ndarray, target: np.ndarray, n_negatives: int, rng: np.random.Generator
 ) -> np.ndarray:
-    """Rank of the target among ``n_negatives`` random other titles.
+    """Rank of the target among ``n_negatives`` random other candidates.
+
+    Titles with a score of -inf are hidden (e.g., already watched) and are never drawn.
 
     Cheap, and inconsistent with the full ranking (Krichene and Rendle, 2020). Provided so that
     the examples can show the problem. Do not use it to choose a model.
     """
-    n = scores.shape[1]
     out = np.empty(len(target))
     for r, t in enumerate(target):
-        neg = rng.choice(n - 1, size=n_negatives, replace=False)
-        neg[neg >= t] += 1
         row = scores[r]
+        others = np.flatnonzero(np.isfinite(row) & (np.arange(len(row)) != t))
+        neg = rng.choice(others, size=min(n_negatives, len(others)), replace=False)
         out[r] = 1 + (row[neg] > row[t]).sum() + 0.5 * (row[neg] == row[t]).sum()
     return out
 

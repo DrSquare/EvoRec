@@ -290,11 +290,13 @@ def rerank_with_reward(
     """Generate several candidates, then keep the ones that a reward model prefers.
 
     OneRec's larger gains came after adding a selection step of this kind (Part 4, Section 7).
-    reward(query, titles) returns one number per title. Missing slots are -1.
+    reward(query, titles) returns one number per title, or -inf to forbid it. Missing slots are -1.
     """
     out = np.full((len(beams.item), n_final), -1)
     for q, items in enumerate(beams.item):
         valid = items[items >= 0]
-        best = valid[np.argsort(-reward(q, valid), kind="stable")[:n_final]]
+        value = reward(q, valid)
+        order = np.argsort(-value, kind="stable")[:n_final]
+        best = valid[order[np.isfinite(value[order])]]
         out[q, : len(best)] = best
     return out

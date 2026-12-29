@@ -17,7 +17,7 @@ from evorec.fm import FactorizationMachine, pairwise_linear, pairwise_naive
 from evorec.funnel import STAGES, Trace, loss_report, select_diverse, stage_of_loss
 from evorec.mf import BPRMF, ImplicitALS
 from evorec.scaling import ceiling_interval, fit_power_law
-from evorec.semantic_id import CodeTrie, ResidualQuantizer
+from evorec.semantic_id import Beams, CodeTrie, ResidualQuantizer, rerank_with_reward
 from evorec.sequence import multi_token_weights, sampled_softmax_loss
 from evorec.serving import make_queries, procrustes_align
 from evorec.two_tower import StreamingFrequency, TwoTowerRecommender, in_batch_loss
@@ -50,6 +50,35 @@ def test_sampled_metrics_reverse_the_order():
 
     assert (sharp <= 10).mean() > (steady <= 10).mean()
     assert recall(sharp) < recall(steady)
+
+
+def test_ties_go_to_the_lower_index():
+    """Also when the tie straddles position k, where a partition alone picks arbitrary titles."""
+    assert metrics.top_k(np.zeros(1000), 5).tolist() == [[0, 1, 2, 3, 4]]
+    rng = np.random.default_rng(0)
+    for k in (1, 7, 50, 99, 100, 150):
+        s = rng.integers(0, 4, (200, 100)).astype(float)
+        s[rng.random(s.shape) < 0.2] = -np.inf
+        expect = np.argsort(-s, axis=1, kind="stable")[:, :k]
+        assert np.array_equal(metrics.top_k(s, k), expect)
+
+
+def test_sampled_negatives_come_from_the_candidates():
+    s = np.full((1, 100), -np.inf)
+    s[0, :12] = np.arange(12.0)  # titles 0 to 11 are candidates, the others are hidden
+    rng = np.random.default_rng(0)
+    r = [metrics.sampled_rank_of(s, np.array([0]), 5, rng)[0] for _ in range(50)]
+    assert r == [6.0] * 50  # every candidate beats title 0
+    assert metrics.sampled_rank_of(s, np.array([0]), 50, rng)[0] == 12  # only 11 others exist
+
+
+def test_reward_selection_skips_titles_that_the_reward_forbids():
+    beams = Beams(np.zeros((1, 4, 1), int), np.zeros((1, 4)), np.array([[3, 1, 2, -1]]))
+
+    def reward(q, items):
+        return np.where(items == 1, -np.inf, items.astype(float))
+
+    assert rerank_with_reward(beams, reward, 3).tolist() == [[3, 2, -1]]
 
 
 def test_duplicate_recommendations_are_rejected():

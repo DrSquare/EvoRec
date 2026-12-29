@@ -174,3 +174,59 @@ def test_diversity_by_hand():
     assert intra_list_diversity([0, 1], v) == pytest.approx(1.0)
     assert intra_list_diversity([0, 2], v) == pytest.approx(0.0)
     assert intra_list_diversity([0, 1, 2], v) == pytest.approx(2 / 3)
+
+
+# ---- candidate sets: the same catalog for every model, and no filler in a list
+
+
+def test_fresh_lists_hide_titles_that_are_not_released_yet():
+    """Titles 4 and 5 arrive at hour 25. A model that scores them highly must not lose for it."""
+    items = table(6, release=[0, 0, 0, 0, 25, 25])
+    d = plays([0, 0, 0], [0, 1, 2], [0, 20, 30], items)
+    r = evaluate_at_cache_age(Fixed([1, 2, 3, 4, 9, 8]), d, 10.0, 0.0)
+    # Hour 20: titles 3, 2, 1 are candidates, so title 1 is third. Hour 30: 4, 5, 3, 2.
+    assert r["mrr"].tolist() == [1 / 3, 1 / 4]
+
+
+def test_release_mask_makes_models_comparable(small_log, small_data):
+    """Adding a mask inside a model must change nothing, because the evaluation applies it."""
+    d, release = small_data, small_data.items.release
+    base = np.random.default_rng(0).normal(size=d.n_items)
+
+    class Masked(Fixed):
+        def score_queries(self, q):
+            return np.where(release[None] > q.shown_at[:, None], -1e6, super().score_queries(q))
+
+    ok = heron_eligibility(small_log, 42 * 24)
+    a, b = (evaluate_at_cache_age(m(base), d, 30 * 24, 0.0, ok) for m in (Fixed, Masked))
+    assert np.array_equal(a["mrr"], b["mrr"]) and np.array_equal(a["recall@10"], b["recall@10"])
+
+
+def test_batch_lists_hide_titles_released_after_the_window():
+    items = table(4, release=[0, 0, 0, 99])
+    d = plays([0, 1, 0], [0, 1, 1], [1, 2, 20], items)
+    r = evaluate("f", Fixed([1, 2, 3, 9]), temporal_split(d, 10.0), k=4)
+    assert r.lists.tolist() == [[2, 1, -1, -1]]
+    assert r.per_user["mrr"].tolist() == [1 / 2]
+
+
+def test_a_short_list_is_not_filled_with_hidden_titles():
+    # Member 0 has seen titles 0 to 3, so only 4 and 5 are left for a list of 5.
+    d = plays([0] * 5, [0, 1, 2, 3, 4], [1, 2, 3, 4, 20], table(6))
+    r = evaluate("f", Fixed([6, 5, 4, 3, 2, 1]), temporal_split(d, 10.0), k=5)
+    assert r.lists.tolist() == [[4, 5, -1, -1, -1]]
+    assert r.per_user[["ndcg", "recall", "mrr"]].to_numpy().tolist() == [[1.0, 1.0, 1.0]]
+    assert r.extra["coverage"] == pytest.approx(2 / 6)
+    assert r.extra["diversity"] == pytest.approx(
+        intra_list_diversity([4, 5], d.items.content_matrix)
+    )
+
+
+def test_a_hidden_target_is_a_miss():
+    d = plays([0, 1, 0], [0, 1, 2], [1, 2, 20], table(4))
+    ok = np.ones((2, 4), bool)
+    ok[0, 2] = False
+    r = evaluate("f", Fixed([1, 1, 1, 1]), temporal_split(d, 10.0), k=4, eligible=ok)
+    assert r.per_user[["ndcg", "recall", "mrr"]].to_numpy().tolist() == [[0.0, 0.0, 0.0]]
+    fresh = evaluate_at_cache_age(Fixed([1, 1, 1, 1]), d, 10.0, 0.0, ok)
+    assert fresh["mrr"].tolist() == [0.0] and fresh["recall@10"].tolist() == [0.0]

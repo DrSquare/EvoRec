@@ -11,7 +11,7 @@ import pandas as pd
 from .data.interactions import Interactions
 from .data.splits import Split
 from .metrics import bootstrap_ci, catalog_coverage, intra_list_diversity, novelty, top_k
-from .serving import Queries, make_queries
+from .serving import Queries, hide_unavailable, make_queries
 
 
 class Recommender(Protocol):
@@ -41,7 +41,11 @@ class Popularity:
 
 @dataclass
 class Result:
-    """``per_user`` has one row per member, which is the unit for confidence intervals."""
+    """``per_user`` has one row per member, which is the unit for confidence intervals.
+
+    ``lists`` holds the recommended titles, best first. A member with fewer than k candidates gets
+    a shorter list, and its empty places are -1.
+    """
 
     name: str
     per_user: pd.DataFrame
@@ -67,7 +71,8 @@ def evaluate(
     This is batch serving: one list per member, computed at the cutoff and used for the whole
     test window. ``serving.evaluate_at_cache_age`` covers fresh lists.
 
-    eligible: optional members x titles mask (licensing, maturity, release date).
+    eligible: optional members x titles mask (licensing, maturity). Titles released after the
+              test window are always hidden, see ``serving.hide_unavailable``.
 
     MRR here is over the full ranking. Recall is the share of all held-out titles found in the
     top k. New titles stay in the catalog for every model, including the ones that cannot score
@@ -81,17 +86,19 @@ def evaluate(
     rows, lists = [], []
     for part in np.array_split(users, len(users) // batch + 1):
         q = make_queries(split.train, part, split.as_of(part), split.end)
-        s = np.asarray(model.score_queries(q), dtype=float).copy()
+        s = np.asarray(model.score_queries(q), dtype=float)
         if s.shape != (len(part), split.train.n_items) or np.isnan(s).any():
             raise ValueError(f"{name}: expected finite scores of shape members x titles")
+        s = hide_unavailable(s, q, eligible)
         s[seen[part]] = -np.inf
-        if eligible is not None:
-            s[~eligible[part]] = -np.inf
         top = top_k(s, k)
+        # With fewer than k candidates, top_k goes on with hidden titles. Leave those places empty.
+        top[~np.isfinite(np.take_along_axis(s, top, 1))] = -1
         lists.append(top)
         for r, u in enumerate(part):
             y = targets[u]
-            hit = np.isin(top[r], y)
+            hit = np.isin(top[r], y)  # -1 never matches
+            cold = cold_item[top[r]] & (top[r] >= 0)
             # Rank of each target. Ties count half, so a constant scorer gets no free credit.
             row = s[r]
             better = (row[None] > row[y][:, None]).sum(1)
@@ -102,21 +109,24 @@ def evaluate(
                     user=u,
                     ndcg=(hit * discount[: len(hit)]).sum() / discount[: min(k, len(y))].sum(),
                     recall=hit.sum() / len(y),
-                    mrr=(1 / rank).max(),
+                    mrr=np.where(np.isfinite(row[y]), 1 / rank, 0.0).max(),
                     new_member=bool(cold_user[u]),
                     n_old=int((~cold_item[y]).sum()),
                     n_new=int(cold_item[y].sum()),
-                    hit_old=int((hit & ~cold_item[top[r]]).sum()),
-                    hit_new=int((hit & cold_item[top[r]]).sum()),
+                    hit_old=int((hit & ~cold).sum()),
+                    hit_new=int((hit & cold).sum()),
                 )
             )
     top = np.concatenate(lists)
     pop = split.train.popularity()
     content = split.train.items.content_matrix
+    shown = [t[t >= 0] for t in top]
+    diversity = [intra_list_diversity(t, content) for t in shown if len(t) > 1]
+    surprise = [novelty(t, pop) for t in shown if len(t)]
     extra = {
-        "coverage": catalog_coverage(top, split.train.n_items),
-        "diversity": float(np.mean([intra_list_diversity(t, content) for t in top])),
-        "novelty": float(np.mean([novelty(t, pop) for t in top])),
+        "coverage": catalog_coverage(np.concatenate(shown), split.train.n_items),
+        "diversity": float(np.mean(diversity)) if diversity else np.nan,
+        "novelty": float(np.mean(surprise)) if surprise else np.nan,
     }
     return Result(name, pd.DataFrame(rows), top, extra)
 
