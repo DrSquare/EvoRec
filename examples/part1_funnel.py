@@ -13,6 +13,7 @@ from __future__ import annotations
 import numpy as np
 
 from _common import TEST_DAY, epochs, heron, heron_split, save, section, table
+from evorec import toy
 from evorec.benchmark import Popularity
 from evorec.cf import ItemKNN
 from evorec.funnel import STAGES, Funnel, loss_report, scoring_seconds
@@ -24,6 +25,13 @@ def main() -> None:
     section("1. Why 1,000,000 titles need stages")
     print(f"Accurate model on 1,000,000 titles: {scoring_seconds(1_000_000, 0.1):6.0f} s")
     print(f"Accurate model on       500 titles: {scoring_seconds(500, 0.1) * 1000:6.0f} ms")
+    print("Illustrative volumes of Figure 3:")
+    print(" -> ".join(f"{stage} {n:,}" for stage, n in toy.FUNNEL.items()))
+    eligible = toy.FUNNEL["eligibility"]
+    print(
+        f"Even after eligibility, the accurate model would need "
+        f"{scoring_seconds(eligible, 0.1):.0f} s for {eligible:,} titles."
+    )
 
     log = heron()
     data, split = heron_split(log)

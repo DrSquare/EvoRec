@@ -135,6 +135,20 @@ def test_fm_linear_time_identity():
     assert torch.allclose(pairwise_naive(v, x), pairwise_linear(v, x))
 
 
+def test_pair_dummies_fall_back_to_main_effects_for_an_unseen_pair():
+    import numpy as np
+
+    from evorec.fm import fit_pair_dummies
+
+    x = np.array([[0, 2], [0, 3], [1, 2]] * 5)
+    predict = fit_pair_dummies(x, np.array([1.0, 2.0, 3.0] * 5), 4, l2=0.1)
+    seen, unseen = predict.design([[0, 3]])[0], predict.design([[1, 3]])[0]
+    pair_column = np.flatnonzero(unseen - (unseen * seen) > 0)  # columns that only (1, 3) uses
+    assert predict.beta[pair_column[-1]] == 0.0  # its own dummy: no data, so exactly zero
+    main = predict.beta[0] + predict.beta[1 + 1] + predict.beta[1 + 3]
+    assert predict([[1, 3]])[0] == pytest.approx(main)
+
+
 def test_fm_with_two_ids_is_biased_mf():
     fm = FactorizationMachine(7, 3, init_scale=1.0)
     torch.nn.init.normal_(fm.linear.weight)

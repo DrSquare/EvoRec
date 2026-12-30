@@ -1,4 +1,4 @@
-"""Every number that the five articles compute, with its part and section.
+"""Every number that the six articles compute, with its part and section.
 
 If one of these tests fails, either the code or the article is wrong. Do not relax a test
 without checking the article.
@@ -19,6 +19,7 @@ from evorec.metrics import ndcg_at_k, precision_at_k, recall_at_k, reciprocal_ra
 from evorec.mf import restarts
 from evorec.semantic_id import shared_prefix
 from evorec.serving import decay_weight
+from evorec.sid_llm import SIDIndex, compress_history, one_dcg, resolve_joint
 from evorec.tokenization import RawEvent, tokenize
 
 R, TOBY = toy.RATINGS, toy.TOBY
@@ -33,6 +34,13 @@ LADY, LUCK, LISTENER = (
 def test_p1_s4_scoring_time():
     assert scoring_seconds(1_000_000, 0.1) == pytest.approx(100)
     assert scoring_seconds(500, 0.1) == pytest.approx(0.050)
+
+
+def test_p1_s4_every_stage_removes_titles():
+    """Figure 3: 1,000,000 titles, about 900,000 eligible, 5,000, 500, and 20 shown."""
+    volumes = list(toy.FUNNEL.values())
+    assert volumes == [1_000_000, 900_000, 5_000, 500, 20]
+    assert all(a > b for a, b in zip(volumes, volumes[1:])), "a stage that removes nothing"
 
 
 # ---- Part 2
@@ -84,6 +92,18 @@ def test_p2_s6_matrix_factorization():
 
 
 # ---- Part 3
+
+
+def test_p2_s6_factorization_machine_scores_an_unseen_pair():
+    """True 36 minutes; the regression with pair dummies says 30, the factorization machine 35."""
+    from evorec.fm import fit_fm, fit_pair_dummies
+
+    truth, x, y = toy.fm_pair_example()
+    assert truth[1, 1] == pytest.approx(36.3, abs=0.05)
+    assert fit_pair_dummies(x, y, 7)([[1, 4]])[0] == pytest.approx(29.6, abs=0.05)
+    fm = fit_fm(torch.tensor(x), torch.tensor(y - y.mean(), dtype=torch.float32), 7, 1, 600)
+    with torch.no_grad():
+        assert float(fm(torch.tensor([[1, 4]]))[0]) + y.mean() == pytest.approx(34.8, abs=0.3)
 
 
 def test_p3_s2_index_size():
@@ -158,6 +178,33 @@ def test_p5_s5_sample_size():
 
 def test_p5_s5_incremental_clicks():
     assert incremental_clicks(1000, 0.25) == (250, 750)
+
+
+# ---- Part 6
+
+
+def test_p6_s3_joint_probability_resolution():
+    """ID (12, 47, 8) at 0.30 covers boots with shares 60/30/10%; ID (12, 63, 5) at 0.10 one."""
+    codes = np.array([[12, 47, 8], [12, 47, 8], [12, 47, 8], [12, 63, 5]])
+    index = SIDIndex(codes, np.ones((4, 1), bool))
+    popularity = np.array([6, 3, 1, 5])
+    sids, log_p = codes[[0, 3]], np.log([0.30, 0.10])
+    assert resolve_joint(sids, log_p, index, 0, popularity, 4).tolist() == [0, 3, 1, 2]
+    joint = np.exp(log_p[0]) * popularity[:3] / 10
+    assert joint.round(2).tolist() == [0.18, 0.09, 0.03]
+
+
+def test_p6_s4_history_compression():
+    """Socks clicked 40 days ago go; a cart from 60 days and a purchase from 120 days stay."""
+    age = [40, 60, 120, 10]
+    action = [0, 1, 2, 0]  # socks click, jacket cart, backpack purchase, recent click
+    assert compress_history(age, action).tolist() == [False, True, True, True]
+
+
+def test_p6_s2_one_dcg_gain():
+    """A perfectly relevant product with every quality signal at zero gains 46.7 of 100."""
+    assert one_dcg([3], [0.0], k=1) == pytest.approx(0.467, abs=0.0005)
+    assert one_dcg([3] * 10, [1.0] * 10) == pytest.approx(1.0)
 
 
 def test_article_two_tower_snippet_matches_the_library():

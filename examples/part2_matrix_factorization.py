@@ -5,14 +5,12 @@ python examples/part2_matrix_factorization.py        (about 5 seconds)
 
 from __future__ import annotations
 
-import itertools
-
 import numpy as np
 import torch
 
 from _common import section, table
 from evorec import toy
-from evorec.fm import fit_fm
+from evorec.fm import fit_fm, fit_pair_dummies
 from evorec.mf import fit_rating_mf, restarts
 
 
@@ -66,28 +64,25 @@ def main() -> None:
     )
     print("With zeros, the model learns who rated what, and Toby's blanks are pulled to zero.")
 
-    section("4. A factorization machine scores a combination that nobody has tried")
-    # Liking depends on device, genre, and day. The cell (tablet, documentary, Sunday) is held out.
+    section("4. A factorization machine scores a pair that nobody has tried")
+    # Minutes per session depend on device, genre, and one shared factor. Nobody has watched a
+    # documentary on a tablet, but tablets and documentaries each appear with other partners.
     devices, genres = ["tv", "tablet", "phone"], ["mystery", "documentary", "comedy", "kids"]
-    days = ["Friday", "Saturday", "Sunday"]
-    rng = np.random.default_rng(0)
-    fields = [rng.normal(size=(len(f), 2)) for f in (devices, genres, days)]
-    held = (devices.index("tablet"), genres.index("documentary"), days.index("Sunday"))
-    x, y, truth = [], [], {}
-    for d, g, s in itertools.product(range(3), range(4), range(3)):
-        a, b, c = fields[0][d], fields[1][g], fields[2][s]
-        truth[d, g, s] = float(a @ b + a @ c + b @ c)
-        if (d, g, s) != held:
-            for _ in range(30):
-                x.append((d, 3 + g, 7 + s))
-                y.append(truth[d, g, s] + rng.normal(0, 0.3))
-    y = np.array(y)
-    fm = fit_fm(torch.tensor(x), torch.tensor(y, dtype=torch.float32), n_features=10, n_factors=4)
+    held = (devices.index("tablet"), genres.index("documentary"))
+    truth, x, y = toy.fm_pair_example()
+    reg = fit_pair_dummies(x, y, n_features=7)([[held[0], 3 + held[1]]])[0]
+    fm = fit_fm(
+        torch.tensor(x), torch.tensor(y - y.mean(), dtype=torch.float32), 7, n_factors=1, epochs=600
+    )
     with torch.no_grad():
-        predicted = float(fm(torch.tensor([[held[0], 3 + held[1], 7 + held[2]]]))[0])
-    print(f"true value {truth[held]:+.2f}, factorization machine {predicted:+.2f}")
-    print("A regression with a dummy for each three-way cell has no estimate for this cell at all.")
-    print(f"For scale, the average training value is {y.mean():+.2f}.")
+        predicted = float(fm(torch.tensor([[held[0], 3 + held[1]]]))[0]) + y.mean()
+    print(f"minutes per session, tablet x documentary: true {truth[held]:.1f}")
+    print(f"regression with one dummy per device-genre pair: {reg:.1f} (main effects only)")
+    print(f"factorization machine, one factor:               {predicted:.1f}")
+    print(
+        "The regression has no data for the pair's own coefficient. The factorization machine"
+        "\nbuilds it from the tablet and documentary vectors, which other pairs taught it."
+    )
 
 
 if __name__ == "__main__":

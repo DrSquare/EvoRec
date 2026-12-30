@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import torch
 from torch import nn
 
@@ -64,3 +65,38 @@ def fit_fm(
         loss.backward()
         opt.step()
     return fm
+
+
+def fit_pair_dummies(active: np.ndarray, y: np.ndarray, n_features: int, l2: float = 1.0):
+    """Ridge regression with main effects and one dummy per pair of active features.
+
+    This is the "regression with explicit interaction terms" of Part 2, Section 6. A pair that
+    never occurs in training keeps a coefficient of zero, so its prediction is the main effects
+    alone. Returns a function that predicts from rows of active feature indices; its ``beta``
+    and ``design`` attributes expose the coefficients and the design matrix.
+    """
+    active = np.asarray(active)
+    n_fields = active.shape[1]
+    pairs = [(a, b) for a in range(n_fields) for b in range(a + 1, n_fields)]
+
+    def design(rows: np.ndarray) -> np.ndarray:
+        rows = np.atleast_2d(rows)
+        x = np.zeros((len(rows), 1 + n_features + len(pairs) * n_features**2))
+        x[:, 0] = 1
+        r = np.arange(len(rows))
+        for f in range(n_fields):
+            x[r, 1 + rows[:, f]] = 1
+        for k, (a, b) in enumerate(pairs):
+            x[r, 1 + n_features + k * n_features**2 + rows[:, a] * n_features + rows[:, b]] = 1
+        return x
+
+    x = design(active)
+    penalty = l2 * np.eye(x.shape[1])
+    penalty[0, 0] = 0
+    beta = np.linalg.solve(x.T @ x + penalty, x.T @ np.asarray(y, float))
+
+    def predict(rows) -> np.ndarray:
+        return design(np.asarray(rows)) @ beta
+
+    predict.beta, predict.design = beta, design
+    return predict
