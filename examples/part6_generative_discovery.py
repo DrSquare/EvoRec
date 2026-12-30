@@ -261,6 +261,11 @@ def main(n_worlds: int) -> None:
         vocab = Vocab(world.words, 3, N_CODES)
         t0 = time.perf_counter()
         ex = world.examples(shared, vocab, compress=True, discovery=True)
+        streams = pd.Series([name for name, _, _ in ex]).value_counts()
+        for name in world.flags.columns:
+            n_stream = int(streams.get(f"discovery: {name}", 0))
+            assert n_stream > 0, f"the discovery stream {name} has no examples"
+        print(streams.to_string())
         main_gen = train(world, shared, ex, 3, N_CODES, 4)
         ex_raw = world.examples(shared, vocab, compress=False, discovery=False)
         raw_gen = train(world, shared, ex_raw, 3, N_CODES, 4)

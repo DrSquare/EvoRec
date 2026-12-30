@@ -209,20 +209,33 @@ def compress_history(
 def discovery_flags(events: pd.DataFrame, products: pd.DataFrame) -> pd.DataFrame:
     """Mark purchases of a new product, from a new merchant, or in a new category.
 
-    "New" means that the buyer has no earlier event with it. events must be sorted by time and
-    have columns buyer, product, action. Returns three boolean columns, one row per event.
+    "New" means that the buyer had no event with it before the session of the purchase. A click
+    in the same session does not count as history, because a buyer usually clicks a product
+    right before buying it. Without a ``session`` column, only strictly earlier rows count.
+    events must be sorted by time and have columns buyer, product, action. Returns three
+    boolean columns, one row per event.
     """
-    merchant = products["merchant"].to_numpy()[events["product"]]
-    category = products["category"].to_numpy()[events["product"]]
+    product = events["product"].to_numpy()
+    merchant = products["merchant"].to_numpy()[product]
+    category = products["category"].to_numpy()[product]
+    session = events["session"].to_numpy() if "session" in events else np.arange(len(events))
     flags = np.zeros((len(events), 3), bool)
     seen: dict[int, tuple[set, set, set]] = {}
-    for r, (b, p, a) in enumerate(zip(events["buyer"], events["product"], events["action"])):
-        s = seen.setdefault(int(b), (set(), set(), set()))
+    current: dict[int, tuple[object, list]] = {}  # buyer -> (session, rows not yet in history)
+    for r, (b, a) in enumerate(zip(events["buyer"].to_numpy(), events["action"].to_numpy())):
+        b = int(b)
+        s = seen.setdefault(b, (set(), set(), set()))
+        sess, pending = current.get(b, (None, []))
+        if sess != session[r]:
+            for q in pending:
+                s[0].add(int(product[q]))
+                s[1].add(int(merchant[q]))
+                s[2].add(int(category[q]))
+            sess, pending = session[r], []
         if a == 2:
-            flags[r] = [p not in s[0], merchant[r] not in s[1], category[r] not in s[2]]
-        s[0].add(int(p))
-        s[1].add(int(merchant[r]))
-        s[2].add(int(category[r]))
+            flags[r] = [product[r] not in s[0], merchant[r] not in s[1], category[r] not in s[2]]
+        pending.append(r)
+        current[b] = (sess, pending)
     return pd.DataFrame(flags, columns=["new_product", "new_merchant", "new_category"])
 
 

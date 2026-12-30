@@ -79,6 +79,28 @@ def test_discovery_flags():
     assert not f["new_category"].any()
 
 
+def test_a_click_in_the_same_session_does_not_hide_discovery():
+    """Click then buy a new product in session 1; buy it again in session 2."""
+    events = pd.DataFrame(
+        {
+            "buyer": [0, 0, 0, 0],
+            "product": [0, 0, 0, 1],
+            "action": [0, 2, 2, 2],
+            "session": [1, 1, 2, 2],
+        }
+    )
+    products = pd.DataFrame({"merchant": [0, 1], "category": [0, 1]})
+    f = discovery_flags(events, products)
+    assert f.loc[1].tolist() == [True, True, True]  # the same-session click is not history
+    assert f.loc[2].tolist() == [False, False, False]  # a repeat purchase in a later session
+    assert f.loc[3].tolist() == [True, True, True]
+
+
+def test_simulated_purchases_include_discoveries(market):
+    f = discovery_flags(market.events, market.products)
+    assert f.sum().min() > 0, "every discovery stream needs examples"
+
+
 def test_token_shares_follow_the_completion():
     s = token_shares(["search", "rec"], [40, 4], [3, 30])
     assert s.loc["search", "share of tokens"] == pytest.approx(43 / 77)
