@@ -1,6 +1,6 @@
 """Part 2, Sections 2 to 5: ratings, neighbors, item-to-item, and time.
 
-python examples/part2_collaborative_filtering.py        (about 10 seconds)
+python examples/part2_collaborative_filtering.py        (about 20 seconds)
 """
 
 from __future__ import annotations

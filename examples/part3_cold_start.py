@@ -1,6 +1,6 @@
 """Part 3, Section 6: cold start is two problems.
 
-python examples/part3_cold_start.py        (about 20 seconds)
+python examples/part3_cold_start.py        (about 40 seconds)
 """
 
 from __future__ import annotations

@@ -11,7 +11,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from evorec import causal, metrics
 from evorec.ann import IVFIndex
 from evorec.cf import ItemKNN, Similarity, shrink
-from evorec.choice import fit_logit, logit_probabilities, sample_choice_sets
+from evorec.choice import fit_logit, fit_title_appeal, logit_probabilities, sample_choice_sets
 from evorec.cold_start import run_bandit
 from evorec.fm import FactorizationMachine, pairwise_linear, pairwise_naive
 from evorec.funnel import STAGES, Trace, loss_report, select_diverse, stage_of_loss
@@ -135,6 +135,20 @@ def test_fm_linear_time_identity():
     assert torch.allclose(pairwise_naive(v, x), pairwise_linear(v, x))
 
 
+def test_pair_dummies_fall_back_to_main_effects_for_an_unseen_pair():
+    import numpy as np
+
+    from evorec.fm import fit_pair_dummies
+
+    x = np.array([[0, 2], [0, 3], [1, 2]] * 5)
+    predict = fit_pair_dummies(x, np.array([1.0, 2.0, 3.0] * 5), 4, l2=0.1)
+    seen, unseen = predict.design([[0, 3]])[0], predict.design([[1, 3]])[0]
+    pair_column = np.flatnonzero(unseen - (unseen * seen) > 0)  # columns that only (1, 3) uses
+    assert predict.beta[pair_column[-1]] == 0.0  # its own dummy: no data, so exactly zero
+    main = predict.beta[0] + predict.beta[1 + 1] + predict.beta[1 + 3]
+    assert predict([[1, 3]])[0] == pytest.approx(main)
+
+
 def test_fm_with_two_ids_is_biased_mf():
     fm = FactorizationMachine(7, 3, init_scale=1.0)
     torch.nn.init.normal_(fm.linear.weight)
@@ -188,7 +202,7 @@ def test_kept_copies_are_the_exact_correction():
     assert np.abs(kept - beta).max() < np.abs(masked - beta).max()
 
 
-def test_duplicate_mask():
+def test_copies_of_the_positive_are_masked():
     torch.manual_seed(0)
     u = F.normalize(torch.randn(3, 4), dim=-1)
     v = F.normalize(torch.randn(3, 4), dim=-1)
@@ -202,7 +216,64 @@ def test_duplicate_mask():
             torch.logsumexp(s[2], 0) - s[2, 2],
         ]
     ).mean()
-    assert torch.allclose(in_batch_loss(u, v, ids, None, 1.0, mask_duplicates=True), expect)
+    assert torch.allclose(in_batch_loss(u, v, ids, None, 1.0, copies="mask"), expect)
+
+
+def test_one_column_per_title():
+    """Titles 5, 5, 9 and an extra 5 give two columns: the first 5 and the 9."""
+    torch.manual_seed(0)
+    u, log_q = F.normalize(torch.randn(3, 4), dim=-1), torch.tensor([-1.0, -1.0, -3.0, -1.0])
+    v = F.normalize(torch.randn(2, 4), dim=-1)
+    ids = torch.tensor([5, 5, 9, 5])
+    logits = u @ v.T - torch.tensor([-1.0, -3.0])
+    expect = F.cross_entropy(logits, torch.tensor([0, 0, 1]))
+    got = in_batch_loss(u, v[[0, 0, 1, 0]], ids, log_q, 1.0, copies="once")
+    assert torch.allclose(got, expect)
+    with pytest.raises(ValueError, match="copies"):
+        in_batch_loss(u, v[[0, 0, 1]], ids[:3], None, 1.0, copies="all")
+
+
+def test_the_definition_of_q_decides_what_to_do_with_copies():
+    """Part 3, Section 4, in full. 50 titles with known appeal, batches of 64 plays.
+
+    With q = share of plays, keep every column. With q = P(the title is in the batch at all), keep
+    one column per title. The second q with all columns kept pushes popular titles down.
+    """
+    rng = np.random.default_rng(0)
+    n, batch = 50, 64
+    utility = np.sort(rng.normal(0, 1.5, n))[::-1].copy()
+    share = np.exp(utility) / np.exp(utility).sum()
+    in_batch = 1 - (1 - share) ** batch
+    plays = torch.as_tensor(rng.choice(n, (1500, batch), p=share))
+    top5 = share[:5].sum()
+
+    def fitted_share_of_top_titles(q, copies) -> float:
+        score = torch.zeros(n, 1, dtype=torch.float64, requires_grad=True)
+        log_q, member = torch.as_tensor(np.log(q)), torch.ones(batch, 1, dtype=torch.float64)
+        opt = torch.optim.Adam([score], lr=0.1)
+        for group in plays.split(50):
+            loss = sum(in_batch_loss(member, score[b], b, log_q[b], 1.0, copies) for b in group)
+            opt.zero_grad()
+            (loss / len(group)).backward()
+            opt.step()
+        return torch.softmax(score[:, 0], 0)[:5].sum().item()
+
+    assert fitted_share_of_top_titles(share, "keep") == pytest.approx(top5, abs=0.06)
+    assert fitted_share_of_top_titles(in_batch, "once") == pytest.approx(top5, abs=0.06)
+    assert fitted_share_of_top_titles(in_batch, "keep") < top5 - 0.15
+
+
+def test_promotion_looks_like_appeal_without_the_bonus():
+    """Part 3, Section 3. Titles 0 and 1 are equally appealing, and only title 0 is promoted."""
+    rng = np.random.default_rng(0)
+    n, appeal, bonus = 6000, np.array([-2.0, -2.0, -2.5]), np.log(3)
+    recommended = (rng.random((n, 3)) < [0.9, 0.1, 0.1]).astype(float)
+    u = np.column_stack([appeal + bonus * recommended, np.zeros(n)])
+    chosen = (u + rng.gumbel(size=u.shape)).argmax(1)
+    plain = fit_title_appeal(chosen, recommended, bonus=False).beta
+    full = fit_title_appeal(chosen, recommended)
+    assert plain[0] - plain[1] > 0.6
+    assert np.abs(full.beta - [*appeal, bonus]).max() < 4 * full.stderr.max()
 
 
 def test_log_q_shifts_by_a_constant_do_not_matter():

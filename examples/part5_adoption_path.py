@@ -1,6 +1,6 @@
 """Part 5, Section 6, steps 2 and 3: one integration, then a serving check.
 
-    python examples/part5_adoption_path.py               (about 2 minutes)
+    python examples/part5_adoption_path.py               (about 3 minutes)
     python examples/part5_adoption_path.py --worlds 3    (the published table)
 
 The cheapest way to use a sequence model is one more feature in a ranker that you already run.
@@ -78,7 +78,7 @@ def one_log(world: int):
             rows.frame[name] = slate_scores(model, data, req, rows, k)
 
     def ranker(*extra: str) -> np.ndarray:
-        return predict(fit_ranker(train, extra=extra, n_estimators=epochs(200)), test.frame)
+        return predict(fit_ranker(train, extra=extra, n_estimators=epochs(300)), test.frame)
 
     scores = {
         "event model alone": test.frame["event"].to_numpy(),

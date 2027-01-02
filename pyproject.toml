@@ -20,6 +20,10 @@ dependencies = [
   "lightgbm>=4.3",
 ]
 
+[project.urls]
+Repository = "https://github.com/DrSquare/EvoRec"
+"Part 1" = "https://pub.towardsai.net/recommendation-systems-past-and-future-after-foundation-models-part-1-b036aee7675f"
+
 [project.optional-dependencies]
 llm = ["transformers>=4.44"]
 plots = ["matplotlib>=3.8"]

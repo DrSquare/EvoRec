@@ -1,6 +1,6 @@
 """Part 5, Section 4: one metric for each stage, and a shortcut to avoid.
 
-python examples/part5_metrics.py        (about 30 seconds)
+python examples/part5_metrics.py        (about 1 minute)
 """
 
 from __future__ import annotations

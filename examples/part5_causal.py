@@ -1,6 +1,6 @@
 """Part 5, Section 5: would it have happened anyway?
 
-    python examples/part5_causal.py        (about 10 seconds)
+    python examples/part5_causal.py        (about 20 seconds)
 
 Everything here is simulated with a known answer, so that you can see whether an estimator
 recovers it. The parameters are chosen near the published values for illustration.

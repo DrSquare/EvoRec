@@ -1,7 +1,8 @@
-"""Every number that the five articles compute, with its part and section.
+"""Every number that the six articles compute, with its part and section.
 
-If one of these tests fails, either the code or the article is wrong. Do not relax a test
-without checking the article.
+The name of a test says where to look: test_p3_s4_... is Part 3, Section 4. The code blocks of the
+articles are in test_article_snippets.py. If one of these tests fails, either the code or the
+article is wrong. Do not relax a test without checking the article.
 """
 
 import numpy as np
@@ -19,6 +20,7 @@ from evorec.metrics import ndcg_at_k, precision_at_k, recall_at_k, reciprocal_ra
 from evorec.mf import restarts
 from evorec.semantic_id import shared_prefix
 from evorec.serving import decay_weight
+from evorec.sid_llm import SIDIndex, compress_history, resolve_joint
 from evorec.tokenization import RawEvent, tokenize
 
 R, TOBY = toy.RATINGS, toy.TOBY
@@ -33,6 +35,13 @@ LADY, LUCK, LISTENER = (
 def test_p1_s4_scoring_time():
     assert scoring_seconds(1_000_000, 0.1) == pytest.approx(100)
     assert scoring_seconds(500, 0.1) == pytest.approx(0.050)
+
+
+def test_p1_s4_every_stage_removes_titles():
+    """Figure 3: 1,000,000 titles, about 900,000 eligible, 5,000, 500, and 20 shown."""
+    volumes = list(toy.FUNNEL.values())
+    assert volumes == [1_000_000, 900_000, 5_000, 500, 20]
+    assert all(a > b for a, b in zip(volumes, volumes[1:])), "a stage that removes nothing"
 
 
 # ---- Part 2
@@ -83,6 +92,18 @@ def test_p2_s6_matrix_factorization():
     assert max((LADY, LUCK, LISTENER), key=lambda i: w[i]) == LUCK
 
 
+def test_p2_s6_factorization_machine_scores_an_unseen_pair():
+    """True 36 minutes; the regression with pair dummies says 30, the factorization machine 35."""
+    from evorec.fm import fit_fm, fit_pair_dummies
+
+    truth, x, y = toy.fm_pair_example()
+    assert truth[1, 1] == pytest.approx(36.3, abs=0.05)
+    assert fit_pair_dummies(x, y, 7)([[1, 4]])[0] == pytest.approx(29.6, abs=0.05)
+    fm = fit_fm(torch.tensor(x), torch.tensor(y - y.mean(), dtype=torch.float32), 7, 1, 600)
+    with torch.no_grad():
+        assert float(fm(torch.tensor([[1, 4]]))[0]) + y.mean() == pytest.approx(34.8, abs=0.3)
+
+
 # ---- Part 3
 
 
@@ -90,14 +111,34 @@ def test_p3_s2_index_size():
     assert index_bytes(1_000_000, 128) == 512_000_000
 
 
+def test_p3_s3_a_near_copy_takes_share_from_every_title_in_proportion():
+    """The red bus/blue bus problem: adding a copy of The Night Listener keeps all other ratios."""
+    s = list(toy.TOBY_SCORES.values())
+    before, after = logit_probabilities(s, 0.5), logit_probabilities([*s, s[0]], 0.5)
+    change = after[:3] / before - 1
+    assert change == pytest.approx([change[0]] * 3) and change[0] < -0.3
+    assert after[3] == pytest.approx(after[0])
+
+
 def test_p3_s4_log_q_example():
-    assert 1 / 0.02 == pytest.approx(50)
-    assert 1 / 0.0005 == pytest.approx(2000)
-    assert np.log(0.02 / 0.0005) == pytest.approx(3.7, abs=0.05)
+    """A hit with 1% of the plays, a documentary with 1 in 1,000,000, and batches of 4,096."""
+    hit, niche = toy.PLAY_SHARE["hit"], toy.PLAY_SHARE["niche documentary"]
+    assert toy.BATCH * hit == pytest.approx(41, abs=0.5)
+    assert 1 / (toy.BATCH * niche) == pytest.approx(244, abs=0.5)
+    assert (1 / hit, 1 / niche) == pytest.approx((100, 1_000_000))
+    # Section 7, item 4: what the documentary would gain over the hit at serving time.
+    assert np.log(hit / niche) == pytest.approx(9.2, abs=0.05) == np.log(10_000)
 
 
 def test_p3_s4_temperature():
-    sharp, soft = (logit_probabilities([0.8, 0.5, 0.1], t) for t in (0.1, 0.5))
+    """Figure 4. The Night Listener 0.8, Harbor Lights 0.5, Just My Luck 0.1."""
+    assert list(toy.TOBY_SCORES.items()) == [
+        ("The Night Listener", 0.8),
+        ("Harbor Lights", 0.5),
+        ("Just My Luck", 0.1),
+    ]
+    score = list(toy.TOBY_SCORES.values())
+    sharp, soft = (logit_probabilities(score, t) for t in (0.1, 0.5))
     assert (100 * sharp).round(1).tolist() == [95.2, 4.7, 0.1]
     assert (100 * soft).round(1).tolist() == [55.7, 30.6, 13.7]
 
@@ -160,18 +201,27 @@ def test_p5_s5_incremental_clicks():
     assert incremental_clicks(1000, 0.25) == (250, 750)
 
 
-def test_article_two_tower_snippet_matches_the_library():
-    """The snippet in Part 3 Section 4, line by line, equals in_batch_loss without duplicates."""
-    import torch.nn.functional as F
+# ---- Part 6
 
-    from evorec.two_tower import in_batch_loss
 
-    torch.manual_seed(0)
-    user, item = F.normalize(torch.randn(16, 8), dim=-1), F.normalize(torch.randn(16, 8), dim=-1)
-    log_q, temperature = torch.rand(16).log(), 0.1
-    logits = user @ item.T / temperature
-    logits = logits - log_q
-    labels = torch.arange(len(user))
-    article = F.cross_entropy(logits, labels)
-    ours = in_batch_loss(user, item, torch.arange(16), log_q, temperature)
-    assert torch.allclose(article, ours)
+def test_p6_s3_joint_probability_resolution():
+    """Figure 3: the single pair (0.10) lands between the first two boots of the confident ID."""
+    sids = list(toy.BOOT_IDS)
+    prob = [p for p, _ in toy.BOOT_IDS.values()]
+    share = [s for _, shares in toy.BOOT_IDS.values() for s in shares]
+    codes = np.array([sid for sid, (_, shares) in toy.BOOT_IDS.items() for _ in shares])
+    index = SIDIndex(codes, np.ones((4, 1), bool))
+    order = resolve_joint(sids, np.log(prob), index, 0, np.array(share), 4)
+    assert order.tolist() == [0, 3, 1, 2]
+    joint = np.repeat(prob, [len(s) for _, s in toy.BOOT_IDS.values()]) * share
+    assert joint.round(2).tolist() == [0.18, 0.09, 0.03, 0.10]
+
+
+def test_p6_s4_history_compression():
+    """The socks clicked 40 days ago disappear. The backpack, the jacket, and the boots stay."""
+    code = {"click": 0, "cart": 1, "purchase": 2}
+    age = [days for _, _, days in toy.TOBY_SHOPPING]
+    action = [code[a] for _, a, _ in toy.TOBY_SHOPPING]
+    kept = compress_history(age, action)
+    gone = [name for (name, _, _), k in zip(toy.TOBY_SHOPPING, kept) if not k]
+    assert gone == ["trail socks"]
