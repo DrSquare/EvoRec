@@ -1,6 +1,6 @@
 """Part 3, Section 3: softmax retrieval is a logit model, with its strengths and its weakness.
 
-python examples/part3_choice_model.py        (about 1 minute)
+python examples/part3_choice_model.py        (about 2 minutes)
 """
 
 from __future__ import annotations
@@ -8,7 +8,8 @@ from __future__ import annotations
 import numpy as np
 
 from _common import SMALL, save, section, table
-from evorec.choice import fit_logit, logit_probabilities, sample_choice_sets
+from evorec import toy
+from evorec.choice import fit_logit, fit_title_appeal, logit_probabilities, sample_choice_sets
 
 
 def duplicates(n_logs: int) -> str:
@@ -44,6 +45,37 @@ def duplicates(n_logs: int) -> str:
         for name, b in (("kept", kept), ("masked", masked), ("truth", [beta]))
     ]
     return table(rows)
+
+
+def promotion(n_choices: int) -> str:
+    """Members choose one of 12 titles or nothing. Three titles are promoted whatever they are."""
+    rng = np.random.default_rng(0)
+    n_titles, promoted = 12, np.arange(3)
+    appeal = rng.normal(-4, 0.5, n_titles)  # low, so that most members watch nothing
+    bonus = np.log(3)  # with low appeal, a recommendation triples the probability of a play
+    show = np.full(n_titles, 0.1)
+    show[promoted] = 0.9
+    recommended = (rng.random((n_choices, n_titles)) < show).astype(float)
+    u = np.column_stack([appeal + bonus * recommended, np.zeros(n_choices)])
+    chosen = (u + rng.gumbel(size=u.shape)).argmax(1)
+    rows = [{"model": "truth", "beta": np.append(appeal, bonus)}]
+    for name, with_bonus in (("without the bonus", False), ("with the bonus", True)):
+        fit = fit_title_appeal(chosen, recommended, with_bonus)
+        rows.append(
+            {"model": name, "beta": fit.beta if with_bonus else np.append(fit.beta, np.nan)}
+        )
+    others = np.setdiff1d(np.arange(n_titles), promoted)
+    return table(
+        [
+            {
+                "model": r["model"],
+                "appeal, 3 promoted titles": f"{r['beta'][promoted].mean():+.2f}",
+                "appeal, 9 other titles": f"{r['beta'][others].mean():+.2f}",
+                "bonus": "" if np.isnan(r["beta"][-1]) else f"{r['beta'][-1]:+.2f}",
+            }
+            for r in rows
+        ]
+    )
 
 
 def main() -> None:
@@ -95,28 +127,45 @@ def main() -> None:
         "With the logQ correction, every copy of a title is one draw, and the correction counts every"
         "\ndraw. Masking the copies removes draws that were already accounted for. The error is small."
     )
+
+    section("3. The weakness: independence of irrelevant alternatives")
+    titles, s = list(toy.TOBY_SCORES), np.array(list(toy.TOBY_SCORES.values()))
+    before = logit_probabilities(s, 0.5)
+    after = logit_probabilities(np.append(s, toy.TOBY_SCORES["The Night Listener"]), 0.5)
+    copy = table(
+        [
+            {
+                "title": t,
+                "before": "" if np.isnan(b) else f"{b:.1%}",
+                "with the near-copy": f"{a:.1%}",
+                "change": "" if np.isnan(b) else f"{a / b - 1:+.1%}",
+            }
+            for t, b, a in zip(
+                [*titles, "near-copy of The Night Listener"], np.append(before, np.nan), after
+            )
+        ]
+    )
+    print(copy)
+    print("Every title loses the same share, although the copy competes mostly with the original.")
+
+    section("4. The recommendation bonus: does Toby like it, or did Heron show it to him?")
+    promo = promotion(2000 if SMALL else 8000)
+    print(promo)
+    print(
+        "Without the bonus, the promoted titles look like titles that members love. The two-tower"
+        "\nloss has no such term, so it has the same problem."
+    )
     save(
         "part3_choice_model.md",
         "# Part 3: logit estimates from sampled alternatives\n\n"
         + text
         + "\n\n## Repeated titles in a batch of 512, 1,000 titles\n\n"
-        + dup,
+        + dup
+        + "\n\n## A near-copy of The Night Listener, at T = 0.5\n\n"
+        + copy
+        + "\n\n## The recommendation bonus, 8,000 simulated choices\n\n"
+        + promo,
     )
-
-    section("3. The weakness: independence of irrelevant alternatives")
-    titles = ["The Night Listener", "Just My Luck", "Superman Returns"]
-    s = np.array([0.8, 0.5, 0.1])
-    before = logit_probabilities(s, 0.5)
-    after = logit_probabilities(np.append(s, 0.8), 0.5)
-    print(
-        table(
-            [
-                {"title": t, "before": b, "with a near-copy": a, "change": a / b - 1}
-                for t, b, a in zip([*titles, "near-copy"], np.append(before, np.nan), after)
-            ]
-        )
-    )
-    print("Every title loses the same share, although the copy competes only with the original.")
 
 
 if __name__ == "__main__":

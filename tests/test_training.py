@@ -5,6 +5,8 @@ much better than chance has seen the label. In the second one, title i is always
 i + 1, so a model whose labels are misaligned cannot learn it.
 """
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 import torch
@@ -147,11 +149,42 @@ def test_log_q_turns_lift_into_probability():
     q = make_queries(d, np.arange(100), 70.0)
     slope = {}
     for how in ("count", None):
-        kw = dict(dim=16, epochs=15, batch=256, temperature=0.3, mask_duplicates=False)
+        kw = dict(dim=16, epochs=15, batch=256, temperature=0.3, copies="keep")
         m = TwoTowerRecommender(log_q=how, **kw).fit(d)
         slope[how] = np.polyfit(np.log(p), m.score_queries(q).mean(0) / 0.3, 1)[0]
     assert slope["count"] == pytest.approx(1, abs=0.3)
     assert abs(slope[None]) < 0.3
+
+
+def test_titles_without_plays_share_one_id():
+    """Part 3, Section 6: an untrained ID goes to a shared bucket, and its own vector is unused."""
+    d = log_of(np.random.default_rng(0).integers(0, N_ITEMS - 3, (100, 8)))
+    new = np.arange(N_ITEMS) >= N_ITEMS - 3
+    by_id = TwoTowerRecommender(features="id", dim=16, epochs=1).fit(d).index
+    assert np.allclose(by_id[new], by_id[new][0]) and by_id[~new].std(0).max() > 0.01
+    hybrid = TwoTowerRecommender(features="hybrid", dim=16, epochs=1).fit(d).index
+    assert hybrid[new].std(0).max() > 0.01  # the metadata still tells them apart
+
+
+def test_uniform_negatives_push_down_titles_without_plays():
+    """The last title is never played. In-batch negatives never contain it, and uniform ones do."""
+    rng = np.random.default_rng(0)
+    d = log_of(rng.integers(0, N_ITEMS - 1, (600, 12)))
+    q = make_queries(d, np.arange(100), 70.0)
+
+    def gap(data, uniform):
+        kw = dict(features="id", dim=16, epochs=15, batch=256, temperature=0.3)
+        s = TwoTowerRecommender(uniform=uniform, **kw).fit(data).score_queries(q)
+        return s[:, :-1].mean() - s[:, -1].mean()
+
+    assert gap(d, 64) > gap(d, 0) + 0.2
+    # If the title comes out after the last play, nobody passed on it, and it is not a negative.
+    release = d.items.release.copy()
+    release[-1] = d.ts.max() + 1
+    later = replace(d, items=replace(d.items, release=release))
+    assert gap(later, 64) < gap(d, 64) - 0.2
+    with pytest.raises(ValueError, match="uniform"):
+        TwoTowerRecommender(uniform=64, log_q="stream")
 
 
 def test_ranking_rows_and_ranker(small_log):

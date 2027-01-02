@@ -1,6 +1,6 @@
 """Part 6: one generative model for search and recommendation, on a simulated marketplace.
 
-python examples/part6_generative_discovery.py        (about 10 minutes)
+python examples/part6_generative_discovery.py        (about 40 minutes)
 
 The marketplace has near-duplicate listings from many merchants, three markets, and search and
 browsing sessions by the same buyers. Training uses days 0 to 34, and the test week is days 35
@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from _common import SMALL, epochs, save, section, table
+from evorec import toy
 from evorec.data.market import (
     ATTRIBUTES,
     CATEGORY_NAMES,
@@ -204,12 +205,19 @@ def main(n_worlds: int) -> None:
     n_b = 60 if SMALL else 500
     report = ["# Part 6: one generative model for search and recommendation (simulated)\n"]
 
-    section("1. Joint-probability resolution, by hand (illustrative numbers from the article)")
-    toy = [(0.30, [0.6, 0.3, 0.1]), (0.10, [1.0])]
+    section("1. Toby's history after compression (Section 4 of the article)")
+    code = {"click": 0, "cart": 1, "purchase": 2}
+    keep = compress_history(
+        [days for _, _, days in toy.TOBY_SHOPPING], [code[a] for _, a, _ in toy.TOBY_SHOPPING]
+    )
+    for (name, action, days), k in zip(toy.TOBY_SHOPPING, keep):
+        print(f"{name:22s}{action:10s}{days:4d} days ago   {'kept' if k else 'dropped'}")
+
+    section("2. From IDs to products, by hand (Section 3 and Figure 3)")
     scores = {
-        f"ID {i + 1}, product {j + 1}": p * s
-        for i, (p, sh) in enumerate(toy)
-        for j, s in enumerate(sh)
+        f"ID {sid}, product {j + 1}": p * s
+        for sid, (p, shares) in toy.BOOT_IDS.items()
+        for j, s in enumerate(shares)
     }
     for k, v in sorted(scores.items(), key=lambda kv: -kv[1]):
         print(f"{k}: {v:.2f}")
@@ -226,7 +234,7 @@ def main(n_worlds: int) -> None:
         shared = rq_kmeans(log.embeddings, 3, N_CODES, seed=w)
         index = SIDIndex(shared, log.sold_in)
 
-        section(f"2. Shared IDs versus unique IDs (world {w})")
+        section(f"3. Shared IDs versus unique IDs (world {w})")
         q = world.train[(world.train["search"] >= 0) & (world.train["action"] == 2)]
         qtext = log.searches["query"].to_numpy()[q["search"]]
         groups = list(pd.Series(q["product"].to_numpy()).groupby(qtext).agg(list))
@@ -257,7 +265,7 @@ def main(n_worlds: int) -> None:
             )
         print(table(rows_tok[-len(tokenizers) :]))
 
-        section(f"3. From IDs to products, and the training mix (world {w})")
+        section(f"4. From IDs to products, and the training mix (world {w})")
         vocab = Vocab(world.words, 3, N_CODES)
         t0 = time.perf_counter()
         ex = world.examples(shared, vocab, compress=True, discovery=True)
@@ -307,7 +315,7 @@ def main(n_worlds: int) -> None:
         )
         print(table(rows_mix[-1:]))
 
-        section(f"4. Autoregressive versus multi-token decoding, search (world {w})")
+        section(f"5. Autoregressive versus multi-token decoding, search (world {w})")
         arms = (
             ("autoregressive", "ar", 20),
             ("multi-token", "mtp", 20),
@@ -332,7 +340,7 @@ def main(n_worlds: int) -> None:
             )
         print(table(rows_dec[-len(arms) :]))
 
-        section(f"5. Incremental pool recall (world {w})")
+        section(f"6. Incremental pool recall (world {w})")
         tr = world.train
         cand: dict[str, list] = {"SID generator": joint}
         recent, co, pop = [], [], []

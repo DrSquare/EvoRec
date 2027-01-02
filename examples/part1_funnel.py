@@ -1,6 +1,6 @@
 """Part 1: the funnel, and where good titles are lost.
 
-    python examples/part1_funnel.py        (about 20 seconds)
+    python examples/part1_funnel.py        (about 40 seconds)
 
 (1) Why a funnel exists: the latency arithmetic of Section 4.
 (2) A four-stage funnel on the simulated Heron log.
@@ -27,10 +27,10 @@ def main() -> None:
     print(f"Accurate model on       500 titles: {scoring_seconds(500, 0.1) * 1000:6.0f} ms")
     print("Illustrative volumes of Figure 3:")
     print(" -> ".join(f"{stage} {n:,}" for stage, n in toy.FUNNEL.items()))
-    eligible = toy.FUNNEL["eligibility"]
+    left = toy.FUNNEL["eligibility"]
     print(
         f"Even after eligibility, the accurate model would need "
-        f"{scoring_seconds(eligible, 0.1):.0f} s for {eligible:,} titles."
+        f"{scoring_seconds(left, 0.1):.0f} s for {left:,} titles."
     )
 
     log = heron()

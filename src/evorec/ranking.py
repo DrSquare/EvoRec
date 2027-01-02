@@ -144,11 +144,15 @@ def fit_ranker(
     candidate, so that the model compares titles as if they were all shown in the same slot.
     extra names further columns of ``rows.frame``, e.g., the score of a sequence model. This is
     the cheapest way to use a foundation model: one more feature in a ranker that already exists.
+
+    Trees, learning rate, and seed are those of the LGBMRanker snippet in Part 3, Section 5.
+    ``min_child_samples`` is higher than LightGBM's default of 20, because about 1 row in 23 has a
+    play here.
     """
     import lightgbm as lgb
 
     base = dict(
-        n_estimators=200,
+        n_estimators=300,
         learning_rate=0.05,
         num_leaves=31,
         min_child_samples=50,

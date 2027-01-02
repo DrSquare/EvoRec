@@ -22,8 +22,8 @@ from evorec.serving import cluster_mean_ci
 
 warnings.filterwarnings("ignore", message=".*not writable.*")
 
-# EVOREC_SMALL=1 shrinks every example to a few seconds. The numbers are then meaningless. It
-# exists for the smoke tests.
+# EVOREC_SMALL=1 runs every example on a tiny log. The numbers are then meaningless. It
+# exists for the smoke tests and for reading along.
 SMALL = bool(os.environ.get("EVOREC_SMALL"))
 RESULTS = Path(__file__).resolve().parents[1] / "results"
 
@@ -105,5 +105,5 @@ def save(name: str, text: str) -> None:
     if SMALL:
         return
     RESULTS.mkdir(exist_ok=True)
-    (RESULTS / name).write_text(text.rstrip() + "\n")
+    (RESULTS / name).write_text(text.rstrip() + "\n", encoding="utf-8", newline="\n")
     print(f"\nsaved results/{name}")

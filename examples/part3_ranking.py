@@ -1,6 +1,6 @@
 """Part 3, Section 5: rank inside a request, and be careful with logged positions.
 
-    python examples/part3_ranking.py        (about 30 seconds)
+    python examples/part3_ranking.py        (about 1 minute)
 
 The retriever is trained on days 0 to 20, the ranker on requests from days 21 to 34, and the test
 uses requests from days 35 to 41. If the retriever had seen the ranker's plays, its similarity
@@ -57,7 +57,7 @@ def main() -> None:
     test = build_rows(log, r[r["ts"] >= TEST_DAY * 24], similarity)
     print(f"{len(train.group):,} training requests, {len(test.group):,} test requests of 20 titles")
 
-    trees = epochs(200)
+    trees = epochs(300)
     models = {
         "LambdaRank, request groups": fit_ranker(train, "lambdarank", n_estimators=trees),
         "classifier, pooled rows": fit_ranker(train, "binary", n_estimators=trees),

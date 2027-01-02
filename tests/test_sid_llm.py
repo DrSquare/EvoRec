@@ -13,6 +13,7 @@ from evorec.sid_llm import (
     add_counter,
     discovery_flags,
     incremental_pool_recall,
+    one_dcg,
     resnik_bits,
     resolve_top_quality,
     rq_kmeans,
@@ -114,6 +115,12 @@ def test_incremental_pool_recall_counts_only_unique_finds():
     assert t.loc["a", "incremental pool recall (points)"] == pytest.approx(50.0)  # only a finds 3
     assert t.loc["b", "incremental pool recall (points)"] == pytest.approx(25.0)  # only b finds 2
     assert t["pool recall"].iloc[0] == pytest.approx(1.0)
+
+
+def test_one_dcg_is_normalized_by_ten_perfect_products():
+    """Grade 3 with every quality signal at zero gains 46.7 of 100 points."""
+    assert one_dcg([3], [0.0], k=1) == pytest.approx(0.467, abs=0.0005)
+    assert one_dcg([3] * 10, [1.0] * 10) == pytest.approx(1.0)
 
 
 def test_judge_grades():

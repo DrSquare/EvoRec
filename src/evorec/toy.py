@@ -2,7 +2,8 @@
 
 Ratings are adapted from the movie-critic data in Chapter 2 of Segaran (2007),
 "Programming Collective Intelligence". Members are renamed and some ratings are removed.
-Toby's event log and the Semantic ID values are invented for teaching.
+Everything else here (Heron's volumes, the dot products, Toby's event log, his shopping history,
+and the Semantic ID values) is invented for teaching.
 """
 
 from __future__ import annotations
@@ -34,6 +35,14 @@ RATINGS = np.array(
 )
 TOBY = MEMBERS.index("Toby")
 
+# Part 3, Figure 4: dot products for Toby. The Night Listener is his pick from Part 2, Harbor Lights
+# is new and has no plays, so its score comes from its synopsis, cast, and artwork.
+TOBY_SCORES = {"The Night Listener": 0.8, "Harbor Lights": 0.5, "Just My Luck": 0.1}
+
+# Part 3, Section 4: the logQ example. Each title's share of all plays, and the batch size.
+PLAY_SHARE = {"hit": 0.01, "niche documentary": 1e-6}
+BATCH = 4096
+
 # Part 4, Figure 2. (day, hour, title, action, value). Minutes for plays, seconds for hovers.
 TOBY_WEEK = [
     ("Tue", 20.0, "Mystery A", "trailer", 2.0),
@@ -49,6 +58,17 @@ TOBY_RUNTIME = {"Mystery A": 95.0, "Docu B": 50.0, "Comedy C": 100.0, "Mystery D
 
 # Part 4, Figure 4 (illustrative code values).
 SEMANTIC_IDS = {"Mystery A": (5, 25, 78), "Mystery D": (5, 25, 55), "Docu B": (12, 3, 40)}
+
+# Part 6, introduction: Toby shops for a hike. (product, action, days ago)
+TOBY_SHOPPING = [
+    ("rain jacket", "purchase", 120),
+    ("backpack", "cart", 60),
+    ("trail socks", "click", 40),
+    ("first pair of boots", "click", 1),
+    ("second pair of boots", "click", 1),
+]
+# Part 6, Figure 3: P(ID | Toby) and the popularity shares of the products that the ID covers.
+BOOT_IDS = {(12, 47, 8): (0.30, (0.6, 0.3, 0.1)), (12, 63, 5): (0.10, (1.0,))}
 
 
 def fm_pair_example(n_per_cell: int = 200, seed: int = 0):

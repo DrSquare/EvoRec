@@ -1,6 +1,6 @@
 """Part 2, Section 6: matrix factorization and factorization machines.
 
-python examples/part2_matrix_factorization.py        (about 5 seconds)
+python examples/part2_matrix_factorization.py        (about 20 seconds)
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from _common import section, table
+from _common import save, section, table
 from evorec import toy
 from evorec.fm import fit_fm, fit_pair_dummies
 from evorec.mf import fit_rating_mf, restarts
@@ -23,20 +23,19 @@ def main() -> None:
     fits = restarts(r, range(200))
     best, worst = fits[0], fits[-1]
     n_best = sum(m.loss < best.loss + 1e-3 for m in fits)
-    print(
-        table(
-            [
-                {
-                    "solution": name,
-                    "starts": count,
-                    "loss": m.loss,
-                    **{toy.FILMS[i]: m.predict()[toby, i] for i in blanks},
-                }
-                for name, m, count in (("best", best, n_best), ("worst", worst, 200 - n_best))
-            ],
-            2,
-        )
+    starts = table(
+        [
+            {
+                "solution": name,
+                "starts": count,
+                "loss": m.loss,
+                **{toy.FILMS[i]: m.predict()[toby, i] for i in blanks},
+            }
+            for name, m, count in (("best", best, n_best), ("worst", worst, 200 - n_best))
+        ],
+        2,
     )
+    print(starts)
     print(f"The second solution has a {worst.loss / best.loss - 1:.0%} higher loss.")
 
     section("2. How the prediction for Toby and The Night Listener is built")
@@ -53,15 +52,14 @@ def main() -> None:
 
     section("3. Blanks are not zeros")
     zeros = fit_rating_mf(np.nan_to_num(r, nan=0.0))
-    print(
-        table(
-            [
-                {"blanks are": name, **{toy.FILMS[i]: m.predict()[toby, i] for i in blanks}}
-                for name, m in (("unknown", best), ("zeros", zeros))
-            ],
-            2,
-        )
+    blank = table(
+        [
+            {"blanks are": name, **{toy.FILMS[i]: m.predict()[toby, i] for i in blanks}}
+            for name, m in (("unknown", best), ("zeros", zeros))
+        ],
+        2,
     )
+    print(blank)
     print("With zeros, the model learns who rated what, and Toby's blanks are pulled to zero.")
 
     section("4. A factorization machine scores a pair that nobody has tried")
@@ -82,6 +80,23 @@ def main() -> None:
     print(
         "The regression has no data for the pair's own coefficient. The factorization machine"
         "\nbuilds it from the tablet and documentary vectors, which other pairs taught it."
+    )
+    pair = [
+        {"tablet x documentary": name, "minutes per session": value}
+        for name, value in (
+            ("true average", truth[held]),
+            ("regression with pair dummies", reg),
+            ("factorization machine", predicted),
+        )
+    ]
+    save(
+        "part2_matrix_factorization.md",
+        "# Part 2: matrix factorization on 26 ratings\n\n## Predictions for Toby from 200 starts\n\n"
+        + starts
+        + "\n\n## Blanks are unknown, not zero\n\n"
+        + blank
+        + "\n\n# A device and genre pair that nobody has tried\n\n"
+        + table(pair, 1),
     )
 
 

@@ -18,6 +18,8 @@ def logit_probabilities(scores: np.ndarray, temperature: float = 1.0) -> np.ndar
 
 @dataclass(frozen=True)
 class LogitFit:
+    """Coefficients of a logit model with their standard errors."""
+
     beta: np.ndarray
     stderr: np.ndarray
     converged: bool
@@ -46,6 +48,28 @@ def fit_logit(x: np.ndarray, log_correction: np.ndarray | None = None) -> LogitF
     mean = np.einsum("na,nak->nk", p, x)
     info = np.einsum("na,nak,nal->kl", p, x, x) - mean.T @ mean
     return LogitFit(res.x, np.sqrt(np.diag(np.linalg.inv(info))), bool(res.success))
+
+
+def fit_title_appeal(chosen: np.ndarray, recommended: np.ndarray, bonus: bool = True) -> LogitFit:
+    """One constant per title, plus a bonus for titles that the service recommended that day.
+
+    The utility of Zielnicki et al. (2025) without its member vectors: appeal of the title + bonus x
+    (was it recommended?), and zero for the outside option of watching nothing. Without the bonus,
+    the constant of a heavily promoted title absorbs the promotion.
+
+    chosen:      title index per choice, or n_titles for the outside option
+    recommended: choices x titles, 1 if the title was recommended for that choice
+
+    Returns n_titles constants, followed by the bonus if it is estimated.
+    """
+    n, k = recommended.shape
+    # Column 0 must hold the choice, so roll each row until its own alternative comes first.
+    alternatives = (np.arange(k + 1)[None] + np.asarray(chosen)[:, None]) % (k + 1)
+    x = np.eye(k + 1)[alternatives][:, :, :k]
+    if bonus:
+        shown = np.column_stack([recommended, np.zeros(n)])  # nobody recommends watching nothing
+        x = np.concatenate([x, np.take_along_axis(shown, alternatives, 1)[..., None]], -1)
+    return fit_logit(x)
 
 
 def sample_choice_sets(
