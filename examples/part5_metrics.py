@@ -17,6 +17,7 @@ from evorec.metrics import (
     recall_at_k,
     reciprocal_rank,
     sampled_rank_of,
+    top_k,
 )
 from evorec.mf import BPRMF, ImplicitALS
 from evorec.serving import make_queries
@@ -101,13 +102,13 @@ def main() -> None:
     for name, m in models.items():
         m.fit(split.train)
         results[name] = evaluate(name, m, split, eligible=eligible)
-        s = np.where(seen | ~eligible[users], -1e9, m.score_queries(q))
+        s = np.where(seen | ~eligible[users], -np.inf, m.score_queries(q))
         full = rank_of(s, first)
         few = sampled_rank_of(s, first, 100, rng)
         real.append(
             {
                 "model": name,
-                "Recall@10, full": float((full <= 10).mean()),
+                "Recall@10, full": float((top_k(s, 10) == first[:, None]).any(1).mean()),
                 "Recall@10, 100 negatives": float((few <= 10).mean()),
                 "MRR, full": float((1 / full).mean()),
                 "MRR, 100 negatives": float((1 / few).mean()),

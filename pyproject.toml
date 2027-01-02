@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,6 +9,8 @@ description = "Companion code for the Medium series 'Recommendation Systems: Pas
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Minha Hwang" }]
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
   "numpy>=1.26",
   "scipy>=1.11",

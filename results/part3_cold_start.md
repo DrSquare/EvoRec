@@ -2,9 +2,9 @@
 
 | cell | targets | popularity | item-to-item | two-tower, hybrid |
 |---|---|---|---|---|
-| existing member, existing title | 10,858 | 0.094 | 0.226 | 0.197 |
-| existing member, new title | 371 | 0.000 | 0.000 | 0.116 |
-| new member, existing title | 156 | 0.128 | 0.013 | 0.071 |
+| existing member, existing title | 10,858 | 0.095 | 0.226 | 0.197 |
+| existing member, new title | 371 | 0.000 | 0.000 | 0.113 |
+| new member, existing title | 156 | 0.128 | 0.000 | 0.071 |
 | new member, new title | 6 | 0.000 | 0.000 | 0.000 |
 
 # Exploration

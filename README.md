@@ -50,7 +50,7 @@ Figure 1 below compares the models when one list per member is computed at a cut
 ![Figure 1](results/figures/benchmark.png)
 Figure 1. Batch lists on the same holdout. Settings were chosen on a validation period, with a grid of four settings per model. Ties within 0.001 went to the simpler setting.
 
-On MovieLens-100K, the event model (0.160) and the two-tower model (0.157) are better than item-to-item filtering (0.137), and the paired intervals exclude zero. On Heron, item-to-item filtering, a method from 2003, ties with the event model (0.215 versus 0.216). The best score there (0.235) belongs to item-to-item filtering plus one rule: put the next episode of the member's last title first. This is the reason that Part 2 asks for a tuned simple baseline in every benchmark.
+On MovieLens-100K, the event model (0.160) and the two-tower model (0.157) are better than item-to-item filtering (0.137), and the paired intervals exclude zero. On Heron, item-to-item filtering, a method from 2003, ties with the event model (0.214 versus 0.216). The best score there (0.235) belongs to item-to-item filtering plus one rule: put the next episode of the member's last title first. This is the reason that Part 2 asks for a tuned simple baseline in every benchmark.
 
 What if the list is computed when Toby opens the app? Then the model can read his latest events, which is what an event model is made for. Figure 2 below shows this case.
 
@@ -65,26 +65,26 @@ Please note that Heron members watch series in order because I programmed them t
 
 Part 5 suggests adding a foundation model to an existing ranker as one more feature. On Heron, this worked better than replacing the ranker. On random slates from three logs, the score of the event model raised the NDCG@10 of a LambdaRank model from 0.477 to 0.490 (gain 0.013, 95% interval 0.005 to 0.021), and the event model alone scored 0.449. Part of any such gain can come from fresh history alone, so I also added an item-to-item score that reads the same events. It raised the score by 0.005 (−0.001 to 0.011), and the event model added another 0.008 (0.001 to 0.016) on top of it.
 
-The event model can also rank new titles from their metadata. Its Recall@10 for titles without a play in training was 0.157 with batch lists. The two-tower model, which reads the same metadata, reached 0.138, and item-to-item filtering is at zero by construction.
+The event model can also rank new titles from their metadata. Its Recall@10 for titles without a play in training was 0.157 with batch lists. The two-tower model, which reads the same metadata, reached 0.134, and item-to-item filtering is at zero by construction.
 
 ## 5. The objective and the cache age
 
 Part 4 reports that Netflix improved cached lists by training on several future titles instead of the next one. Figure 3 below repeats the idea on Heron.
 
 ![Figure 3](results/figures/cache_age.png)
-Figure 3. MRR of the next new title by the age of the cached list, on three simulated logs. Bands are 95% intervals that resample members.
+Figure 3. MRR of the next new title by the age of the cached list, on three simulated logs. The models are trained once, and scoring starts 48 hours later, so that no list is older than its model. Bands are 95% intervals that resample members.
 
-I could not reproduce the gain. With fresh lists, a half-life of 12 hours is worse than the next-title objective by 0.013. The gap shrinks with the age of the cache, and at 48 hours it is 0.0015 (95% interval 0.0000 to 0.0028). A half-life of 48 hours is worse at every age. The direction agrees with the Netflix post, and the win does not. Please note that my target is the next new title, while Netflix evaluated three tasks of its own.
+I could not reproduce the gain. With fresh lists, a half-life of 12 hours is worse than the next-title objective by 0.013. The gap shrinks with the age of the cache, and at 48 hours it is 0.0018 (95% interval 0.0003 to 0.0034). A half-life of 48 hours is worse at every age. The direction agrees with the Netflix post, and the win does not. Please note that my target is the next new title, while Netflix evaluated three tasks of its own.
 
 My first run did show a small win at 48 hours. It went away when I corrected the evaluation, by leaving out the plays that the player started by itself and by letting the model see plays that had started but not ended. Two more logs did not bring it back.
 
 ## 6. What else I learned while running the numbers
 
-(1) The logQ correction decides what a two-tower model estimates. With it, the score follows the probability of a play. Without it, the score follows lift, i.e., the probability divided by popularity, and NDCG@10 falls from 0.189 to 0.060. Adding T × log q back at serving time restores it to 0.200, but Recall@10 for new titles falls from 0.116 to zero, because a title without plays has the smallest q. Choice modelers will recognize the first part: the sampling rule only moves the popularity term. Estimating q from the stream, as in Yi et al. (2019), gave 0.150 here. That method measures the chance that a title is in the batch, and in a catalog of 1,000 titles the largest hits appear about 5 times in each batch.
+(1) The logQ correction decides what a two-tower model estimates. With it, the score follows the probability of a play. Without it, the score follows lift, i.e., the probability divided by popularity, and NDCG@10 falls from 0.189 to 0.060. Adding T × log q back at serving time restores it to 0.200, but Recall@10 for new titles falls from 0.113 to zero, because a title without plays has the smallest q. Choice modelers will recognize the first part: the sampling rule only moves the popularity term. Estimating q from the stream, as in Yi et al. (2019), gave 0.150 here. That method measures the chance that a title is in the batch, and in a catalog of 1,000 titles the largest hits appear about 5 times in each batch.
 
 (2) With the logQ correction, repeated titles in a batch can stay. In a simulation with a true coefficient of 1.50, keeping them gives 1.500 and masking them gives 1.523. For NDCG@10 the choice does not matter (0.189 versus 0.188).
 
-(3) A Semantic ID does not help a new title by itself. The model knows the shared prefix, but the last digit is new. Recall on new titles was exactly zero until I handled that digit separately, and then it was 0.032.
+(3) A Semantic ID does not help a new title by itself. The model knows the shared prefix, but the last digit is new. Recall on new titles was exactly zero until I handled that digit separately, and then it was 0.027.
 
 (4) Three model sizes say little about a ceiling. From my three smallest models, the estimated ceiling was 0.277, and the 95% interval ran from 0.174 to no upper limit. Five sizes gave 0.159 (0.153 to 0.166).
 
@@ -133,3 +133,7 @@ The articles contain the full list. The implementations follow these papers most
 15. Xu, Q., Hsiao, K.-J., Bhattacharya, M. Towards Generalizable and Efficient Large-Scale Generative Recommenders. Netflix Technology Blog, 2026.
 16. Yi, X., Yang, J., Hong, L., et al. Sampling-Bias-Corrected Neural Modeling for Large Corpus Item Recommendations. RecSys, 2019.
 17. Zielnicki, K., Aridor, G., Bibaut, A., et al. The Value of Personalized Recommendations: Evidence from Netflix. arXiv:2511.07280, 2025.
+
+## 10. License
+
+The code is released under the [MIT License](LICENSE). MovieLens-100K is not part of this repository and has its own terms (Section 7).

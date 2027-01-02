@@ -12,6 +12,7 @@ from evorec.benchmark import Popularity, cohort_table, evaluate, heron_eligibili
 from evorec.cf import ItemKNN
 from evorec.cold_start import PopularInContext, blended_lift, run_bandit
 from evorec.metrics import rank_of
+from evorec.serving import hide_unavailable, make_queries
 from evorec.two_tower import TwoTowerRecommender
 
 
@@ -45,8 +46,9 @@ def main() -> None:
     device, target = split.test.device[first], split.test.item[first]
     by_device = PopularInContext().fit(split.train).scores_for(device)
     overall = np.tile(Popularity().fit(split.train).count, (len(first), 1))
+    q = make_queries(data, split.test.user[first], split.test.ts[first])
     for name, s in (("popular overall", overall), ("popular on this device", by_device)):
-        rr = 1 / rank_of(np.where(eligible[split.test.user[first]], s, -1.0), target)
+        rr = 1 / rank_of(hide_unavailable(s, q, eligible), target)
         print(f"{name:24s} MRR {rr.mean():.3f}   ({len(first)} new members, so read with care)")
 
     section("3. Exploration: one of five titles is new, and it is the best one")

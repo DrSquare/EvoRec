@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .data.interactions import Interactions
+from .metrics import top_k
 
 UNKNOWN_DEVICE = 3
 
@@ -77,8 +78,29 @@ def make_queries(
     return Queries(data, user, as_of, shown_at, np.asarray(device), rows)
 
 
+def hide_unavailable(
+    scores: np.ndarray, q: Queries, eligible: np.ndarray | None = None
+) -> np.ndarray:
+    """Set titles to -inf that the member cannot be shown: not released by ``shown_at``, or not
+    eligible (members x titles mask, e.g., licensing or maturity).
+
+    The evaluation calls this for every model. Some models also mask unreleased titles inside
+    their own softmax. If the others did not, they would be ranked against a larger catalog.
+    """
+    ok = q.data.items.release[None] <= q.shown_at[:, None]
+    if eligible is not None:
+        ok = ok & eligible[q.user]
+    return np.where(ok, scores, -np.inf)
+
+
 def evaluate_at_cache_age(
-    model, data: Interactions, start: float, cache_age: float, eligible=None, k: int = 10
+    model,
+    data: Interactions,
+    start: float,
+    cache_age: float,
+    eligible: np.ndarray | None = None,
+    k: int = 10,
+    trained_until: float | None = None,
 ) -> dict[str, np.ndarray]:
     """Score every new play after ``start`` with a list that is ``cache_age`` hours old.
 
@@ -87,11 +109,24 @@ def evaluate_at_cache_age(
     never played the title before. Plays that the player started by itself are left out, because
     nobody requested a list for them.
 
+    trained_until: when the training data of ``model`` ended. A list that is ``cache_age`` hours old
+    at ``start`` was computed at ``start - cache_age``, and a model that has seen later events could
+    not have computed it. Shortening the history of the query does not remove those events from
+    the weights. Start at least ``cache_age`` hours after the end of training. With this argument,
+    an earlier start is an error.
+
+    The reciprocal rank counts ties half. Recall looks at the k titles that ``top_k`` would show.
+
     Returns one reciprocal rank and one hit per play, the member behind each play so that
     confidence intervals can be clustered, and whether the play was the next episode of the
     member's previous title. Always read results with that split: next episodes are easy, and a
     model can look strong by finding nothing else.
     """
+    if trained_until is not None and start - cache_age < trained_until:
+        raise ValueError(
+            f"a list of age {cache_age} h at hour {start} was computed before the model was trained"
+            f" (hour {trained_until}). Start at hour {trained_until + cache_age} or later"
+        )
     first = np.zeros(len(data), bool)
     pair = data.user.astype(np.int64) * data.n_items + data.item
     first[np.unique(pair, return_index=True)[1]] = True
@@ -103,16 +138,17 @@ def evaluate_at_cache_age(
     seen_rows = data.histories()
     rr, hit = np.empty(len(plays)), np.empty(len(plays))
     for part in np.array_split(np.arange(len(plays)), len(plays) // 512 + 1):
-        s = np.asarray(model.score_queries(q.take(part)), dtype=float).copy()
+        s = np.asarray(model.score_queries(q.take(part)), dtype=float)
+        s = hide_unavailable(s, q.take(part), eligible)
         for r, j in enumerate(part):
             mine = seen_rows[q.user[j]]
             s[r, data.item[mine[data.ts[mine] < q.as_of[j]]]] = -np.inf
         target = data.item[plays[part]]
-        if eligible is not None:
-            s[~eligible[q.user[part]]] = -np.inf
+        shown = (top_k(s, k) == target[:, None]).any(1)
         st = s[np.arange(len(part)), target][:, None]
         rank = 1 + (s > st).sum(1) + 0.5 * ((s == st).sum(1) - 1)
-        rr[part], hit[part] = 1 / rank, rank <= k
+        found = np.isfinite(st[:, 0])  # a hidden target is a miss, not a tie among hidden titles
+        rr[part], hit[part] = np.where(found, 1 / rank, 0.0), found & shown
     return {
         "mrr": rr,
         f"recall@{k}": hit,
