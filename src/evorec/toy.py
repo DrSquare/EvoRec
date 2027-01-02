@@ -49,3 +49,34 @@ TOBY_RUNTIME = {"Mystery A": 95.0, "Docu B": 50.0, "Comedy C": 100.0, "Mystery D
 
 # Part 4, Figure 4 (illustrative code values).
 SEMANTIC_IDS = {"Mystery A": (5, 25, 78), "Mystery D": (5, 25, 55), "Docu B": (12, 3, 40)}
+
+
+def fm_pair_example(n_per_cell: int = 200, seed: int = 0):
+    """Part 2, Section 6: minutes per session by device and genre, without tablet x documentary.
+
+    Minutes = 30 + device effect + genre effect + 5 x (device factor x genre factor), plus noise
+    with a standard deviation of 4. Returns the true table (devices x genres) and the training
+    rows: active features (device 0-2, genre 3-6) and minutes.
+    """
+    rng = np.random.default_rng(seed)
+    u, w = np.array([1.2, 0.9, -0.8]), np.array([0.6, 1.4, -0.5, -1.0])
+    truth = 30 + np.array([0, 2, -3])[:, None] + np.array([1, -2, 0, -1])[None] + 5 * np.outer(u, w)
+    x, y = [], []
+    for d in range(3):
+        for g in range(4):
+            if (d, g) != (1, 1):
+                x += [(d, 3 + g)] * n_per_cell
+                y += (truth[d, g] + rng.normal(0, 4, n_per_cell)).tolist()
+    return truth, np.array(x), np.array(y)
+
+
+# Part 1, Section 4 and Figure 3: illustrative volumes of Heron's funnel. Eligibility removes
+# titles that Toby may not see (licensing by country, maturity, policy), so it keeps fewer titles
+# than the catalog has.
+FUNNEL = {
+    "catalog": 1_000_000,
+    "eligibility": 900_000,
+    "retrieval": 5_000,
+    "ranking": 500,
+    "final selection": 20,
+}
