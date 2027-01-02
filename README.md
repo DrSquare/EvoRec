@@ -2,118 +2,130 @@
 
 Companion code for my six-part Medium series, **Recommendation Systems: Past and Future after Foundation Models**.
 
-It is not easy to find code that covers the whole path from a 2003-style similarity score to a 2026-style LLM ranker on the same data. This repository is my attempt. The main algorithms of the series have small implementations that run on a laptop CPU, the numbers that the articles compute by hand are pinned by tests, and the models are compared on one holdout, one catalog, and one K.
+It is not easy to find code that covers the whole path from a 2003-style similarity score to a 2026-style LLM ranker on the same data. This repository is my attempt. The main methods of the series have small implementations that run on a laptop CPU. The numbers that the articles compute by hand are checked by tests, and nine recommenders are compared on one holdout.
 
-As in the articles, the running example is Heron, a hypothetical video service, and Toby, a member who opens it on Saturday at 8:00 pm. Part 6, the Shopify case study, needs a store instead, so it runs on a small simulated marketplace with near-duplicate listings from many merchants. Please note that Heron, the marketplace, and their logs are simulated. I also report results on MovieLens-100K, because a simulation can only show what its author has put into it.
+As in the articles, the running example is Heron, a hypothetical video service, and Toby, a member who opens it on Saturday at 8:00 pm. Part 6, the Shopify case study, needs a store instead, so it uses a small simulated marketplace. Please note that Heron, the marketplace, and their logs are simulated. I also report results on MovieLens-100K, because a simulation can only show what its author has put into it.
 
-## 1. Quick start
+## 1. Start here
+
+Pick the part that you are reading. Each guide follows the sections of its article, with short code blocks that you can paste into Python and the output that you should see.
+
+| Part | What the code shows | Article | Guide |
+|---|---|---|---|
+| 1 | Why 1,000,000 titles need a funnel, and the stage where a good title is lost | [Read](https://pub.towardsai.net/recommendation-systems-past-and-future-after-foundation-models-part-1-b036aee7675f) | [part1.md](docs/part1.md) |
+| 2 | 26 ratings, two neighbors, and three failures that also happen with 100 million ratings | [Read](https://pub.towardsai.net/recommendation-systems-past-and-future-after-foundation-models-part-2-022798168d97) | [part2.md](docs/part2.md) |
+| 3 | Two towers as a logit model, the logQ correction, ranking, cold start | forthcoming | [part3.md](docs/part3.md) |
+| 4 | Seven events become three tokens, semantic IDs, cached lists, scaling | forthcoming | [part4.md](docs/part4.md) |
+| 5 | NDCG by hand, sample size, incremental plays, an LLM-style ranker | forthcoming | [part5.md](docs/part5.md) |
+| 6 | One model for search and recommendation, a Shopify case study | forthcoming | [part6.md](docs/part6.md) |
+
+If you only have one hour, I suggest Parts 2 and 3, because everything after them reuses their ideas: a similarity score, a vector for each title, and a loss over sampled titles.
+
+## 2. Quick start
+
+You need Python 3.10 or later. The Heron examples need no GPU, no API key, and no download.
 
 ```bash
-git clone https://github.com/DrSquare/EvoRec.git && cd EvoRec
-pip install torch --index-url https://download.pytorch.org/whl/cpu   # optional, a smaller CPU build
+git clone https://github.com/DrSquare/EvoRec.git
+cd EvoRec
+python -m venv .venv
+source .venv/bin/activate            # on Windows: .venv\Scripts\activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
-
-python examples/part2_collaborative_filtering.py    # 10 seconds: which title should Toby watch?
-pytest -m "not slow"                                # 1 to 2 minutes
 ```
 
-Python 3.10 or later is needed. The Heron examples need no GPU, no API key, and no download.
+The `pip install torch` line is optional. It selects the CPU build, which is a much smaller download on Linux. Now run the first example, which takes about 20 seconds:
 
-## 2. What is in each part
+```bash
+python examples/part2_collaborative_filtering.py
+```
 
-| Part | Topic | Example | Run time* |
-|---|---|---|---|
-| 1 | The funnel, and the stage where a good title is lost | [`part1_funnel.py`](examples/part1_funnel.py) | 20 s |
-| 2 | 26 ratings, neighbors, item-to-item, leakage | [`part2_collaborative_filtering.py`](examples/part2_collaborative_filtering.py) | 10 s |
-| 2 | Matrix factorization from 200 starts, a factorization machine on an unseen pair | [`part2_matrix_factorization.py`](examples/part2_matrix_factorization.py) | 10 s |
-| 3 | Two-tower retrieval, logQ, nearest-neighbor search | [`part3_two_tower.py`](examples/part3_two_tower.py) | 1 min |
-| 3 | The same loss as a logit model with sampled alternatives | [`part3_choice_model.py`](examples/part3_choice_model.py) | 1 min |
-| 3 | LambdaRank with request groups, position bias, calibration | [`part3_ranking.py`](examples/part3_ranking.py) | 30 s |
-| 3 | New titles, new members, exploration | [`part3_cold_start.py`](examples/part3_cold_start.py) | 20 s |
-| 4 | Seven events become three tokens, event model, ablations | [`part4_events.py`](examples/part4_events.py) | 13 min |
-| 4 | Training objective versus cache age | [`part4_cache_age.py`](examples/part4_cache_age.py) | 4 min |
-| 4 | Semantic IDs and generative retrieval | [`part4_semantic_ids.py`](examples/part4_semantic_ids.py) | 4 min |
-| 4 | Model size, the ceiling, and the output layer | [`part4_scaling.py`](examples/part4_scaling.py) | 6 min |
-| 5 | An LLM-style ranker in two phases | [`part5_llm_ranker.py`](examples/part5_llm_ranker.py) | 14 min |
-| 5 | The same prompts with a pretrained model | [`part5_pretrained_llm.py`](examples/part5_pretrained_llm.py) | needs a download |
-| 5 | NDCG by hand, and how sampled metrics mislead | [`part5_metrics.py`](examples/part5_metrics.py) | 30 s |
-| 5 | Causal share of clicks, holdout group, sample size | [`part5_causal.py`](examples/part5_causal.py) | 10 s |
-| 5 | The event model as one feature in an existing ranker | [`part5_adoption_path.py`](examples/part5_adoption_path.py) | 2 min |
-| 6 | Shared semantic IDs, ID-to-product rules, AR versus multi-token decoding, pool recall | [`part6_generative_discovery.py`](examples/part6_generative_discovery.py) | 45 min |
-| all | Nine recommenders on the same holdout | [`benchmark.py`](examples/benchmark.py) | 8 min |
+Its third section answers the question of Part 2, i.e., what Toby should watch tonight. You can get the same answer in Python:
 
-\* On two CPU cores. [`docs/article_map.md`](docs/article_map.md) links each section of the articles to its code, example, and test. The main tables are in [`results/`](results).
+```python
+import numpy as np
+from evorec import toy
+from evorec.cf import user_based_scores
 
-## 3. Does a newer model win?
+scores, neighbors = user_based_scores(toy.RATINGS, toy.TOBY)
+print("similar members:", ", ".join(toy.MEMBERS[v] for v in neighbors))
+for i in np.argsort(-scores):
+    if np.isfinite(scores[i]):
+        print(f"{toy.FILMS[i]:20s}{scores[i]:.2f}")
+```
 
-Figure 1 below compares the models when one list per member is computed at a cutoff and then used for the whole test period.
+```text
+similar members: Michael, July
+The Night Listener  3.71
+Just My Luck        3.00
+Lady in the Water   2.50
+```
 
-![Figure 1](results/figures/benchmark.png)
+Did you get 3.71, 3.00, and 2.50? These are the numbers in Section 4 of the article, and your installation works.
+
+## 3. How to go from an article to the code
+
+(1) Read the guide of the part. It names the functions that matter and shows them on a few rows.
+
+(2) Run the script of the part. The scripts live in [`examples/`](examples), print their results section by section, and save the main tables in [`results/`](results). The run times below are rough values for two CPU cores. Expect up to twice as long if the machine is busy.
+
+| Part | Scripts |
+|---|---|
+| 1 | [`part1_funnel.py`](examples/part1_funnel.py) (40 s) |
+| 2 | [`part2_collaborative_filtering.py`](examples/part2_collaborative_filtering.py) (20 s), [`part2_matrix_factorization.py`](examples/part2_matrix_factorization.py) (20 s) |
+| 3 | [`part3_two_tower.py`](examples/part3_two_tower.py) (2 min), [`part3_choice_model.py`](examples/part3_choice_model.py) (2 min), [`part3_ranking.py`](examples/part3_ranking.py) (1 min), [`part3_cold_start.py`](examples/part3_cold_start.py) (40 s) |
+| 4 | [`part4_events.py`](examples/part4_events.py) (13 min), [`part4_cache_age.py`](examples/part4_cache_age.py) (4 min), [`part4_semantic_ids.py`](examples/part4_semantic_ids.py) (4 min), [`part4_scaling.py`](examples/part4_scaling.py) (6 min) |
+| 5 | [`part5_metrics.py`](examples/part5_metrics.py) (1 min), [`part5_causal.py`](examples/part5_causal.py) (20 s), [`part5_adoption_path.py`](examples/part5_adoption_path.py) (3 min), [`part5_llm_ranker.py`](examples/part5_llm_ranker.py) (14 min), [`part5_pretrained_llm.py`](examples/part5_pretrained_llm.py) (needs a pretrained model) |
+| 6 | [`part6_generative_discovery.py`](examples/part6_generative_discovery.py) (40 min) |
+| all | [`benchmark.py`](examples/benchmark.py) (8 min), nine recommenders on the same holdout |
+
+(3) Look up a single section in [`docs/article_map.md`](docs/article_map.md). It links the sections of the six articles to a function, a script, and a test, e.g., Part 3, Section 4 to `two_tower.in_batch_loss`. It also lists what the code does not cover.
+
+(4) Change something. Each guide ends with two small experiments. For the scripts that take minutes, set the environment variable `EVOREC_SMALL=1` to run them on a tiny log, where most of them finish in less than a minute. The numbers then mean nothing, but every step runs.
+
+The library itself has one file per method in [`src/evorec/`](src/evorec), and the order of the modules follows the articles.
+
+```text
+src/evorec/
+  toy.py     the small examples of the articles, as data
+  data/      the Heron log, MovieLens, the marketplace, and time-based splits
+  Part 1     funnel.py
+  Part 2     cf.py, mf.py, fm.py
+  Part 3     choice.py, two_tower.py, ann.py, ranking.py, cold_start.py
+  Part 4     tokenization.py, sequence.py, semantic_id.py, scaling.py, serving.py
+  Part 5     llm_ranker.py, metrics.py, causal.py, benchmark.py
+  Part 6     sid_llm.py
+```
+
+## 4. What came out of it
+
+I ran all methods on one holdout, and several results surprised me. Figure 1 below shows the comparison with batch lists.
+
+![Figure 1. NDCG@10 of nine recommenders on two data sets](results/figures/benchmark.png)
+
 Figure 1. Batch lists on the same holdout. Settings were chosen on a validation period, with a grid of four settings per model. Ties within 0.001 went to the simpler setting.
 
-On MovieLens-100K, the event model (0.160) and the two-tower model (0.157) are better than item-to-item filtering (0.137), and the paired intervals exclude zero. On Heron, item-to-item filtering, a method from 2003, ties with the event model (0.214 versus 0.216). The best score there (0.235) belongs to item-to-item filtering plus one rule: put the next episode of the member's last title first. This is the reason that Part 2 asks for a tuned simple baseline in every benchmark.
+(1) A newer model does not always win. On MovieLens-100K, the event model of Part 4 (an NDCG@10 of 0.160) beats item-to-item filtering (0.137). On Heron, item-to-item filtering, a method from 2003, ties with it (0.214 versus 0.216), and item-to-item filtering plus a "next episode first" rule beats both (0.235).
 
-What if the list is computed when Toby opens the app? Then the model can read his latest events, which is what an event model is made for. Figure 2 below shows this case.
+(2) The event model was more useful as a feature than as a replacement. Added to an existing ranker, it raised the NDCG@10 on random slates from 0.477 to 0.490 (gain 0.013, 95% interval 0.006 to 0.022). Alone, it scored 0.449.
 
-![Figure 2](results/figures/fresh_lists.png)
-Figure 2. Fresh lists on three simulated Heron logs, split by the kind of play.
+(3) The logQ correction decides what a two-tower model learns. Without it, NDCG@10 falls from 0.188 to 0.060. The treatment of repeated titles must match the definition of q: with a mismatch, the same estimator falls from 0.195 to 0.151.
 
-On all plays, the event model has an MRR of 0.171, and item-to-item filtering reaches 0.117. Where does this gain come from? All of it comes from next episodes, which are 8.3% of the plays. On all other plays, the event model scores 0.102 and item-to-item filtering 0.113. The rule from Part 1 ("Continue watching" needs no machine learning) reaches 0.180, and it is better than the event model on each of the three logs.
+(4) The plays that a dashboard credits to a page say little about personalization. Heron's personalized home page is credited with 24.1 plays per member, and a page of popular titles with 22.2. The holdout group shows that personalization added 2.8 plays per member (95% interval 0.9 to 4.8).
 
-Please note that Heron members watch series in order because I programmed them that way. The lesson is about the evaluation. Before you credit a sequence model with understanding taste, split the test plays by what a rule could have found.
+(5) Some published gains did not appear at this scale, e.g., multi-token training for cached lists (Netflix) and the joint-probability rule (Shopify). I report these results as they are.
 
-## 4. Where the event model did help
+[`docs/findings.md`](docs/findings.md) has the full story with two more figures, the likely reasons, and four places where the articles and the code do not fully agree.
 
-Part 5 suggests adding a foundation model to an existing ranker as one more feature. On Heron, this worked better than replacing the ranker. On random slates from three logs, the score of the event model raised the NDCG@10 of a LambdaRank model from 0.477 to 0.490 (gain 0.013, 95% interval 0.005 to 0.021), and the event model alone scored 0.449. Part of any such gain can come from fresh history alone, so I also added an item-to-item score that reads the same events. It raised the score by 0.005 (−0.001 to 0.011), and the event model added another 0.008 (0.001 to 0.016) on top of it.
+## 5. What this repository is not
 
-The event model can also rank new titles from their metadata. Its Recall@10 for titles without a play in training was 0.157 with batch lists. The two-tower model, which reads the same metadata, reached 0.134, and item-to-item filtering is at zero by construction.
+(1) It is not a library for production. The catalogs have 1,000 to 1,700 titles, the event model has 0.2M parameters, and the nearest-neighbor index is about 30 lines of NumPy.
 
-## 5. The objective and the cache age
+(2) It is not evidence about LLMs. The default backbone of the LLM-style ranker is a small transformer that has read only Heron logs. `part5_pretrained_llm.py` accepts a pretrained model from Hugging Face, but it was tested only with a small random network.
 
-Part 4 reports that Netflix improved cached lists by training on several future titles instead of the next one. Figure 3 below repeats the idea on Heron.
+(3) It is not a replication of the Netflix, Google, Kuaishou, Amazon, or Shopify results that the articles cite. Those ran on private data. The end of [`docs/article_map.md`](docs/article_map.md#where-the-code-is-simpler-than-the-systems-in-the-articles) lists where the code is simpler than the original systems.
 
-![Figure 3](results/figures/cache_age.png)
-Figure 3. MRR of the next new title by the age of the cached list, on three simulated logs. The models are trained once, and scoring starts 48 hours later, so that no list is older than its model. Bands are 95% intervals that resample members.
-
-I could not reproduce the gain. With fresh lists, a half-life of 12 hours is worse than the next-title objective by 0.013. The gap shrinks with the age of the cache, and at 48 hours it is 0.0018 (95% interval 0.0003 to 0.0034). A half-life of 48 hours is worse at every age. The direction agrees with the Netflix post, and the win does not. Please note that my target is the next new title, while Netflix evaluated three tasks of its own.
-
-My first run did show a small win at 48 hours. It went away when I corrected the evaluation, by leaving out the plays that the player started by itself and by letting the model see plays that had started but not ended. Two more logs did not bring it back.
-
-## 6. What else I learned while running the numbers
-
-(1) The logQ correction decides what a two-tower model estimates. With it, the score follows the probability of a play. Without it, the score follows lift, i.e., the probability divided by popularity, and NDCG@10 falls from 0.189 to 0.060. Adding T × log q back at serving time restores it to 0.200, but Recall@10 for new titles falls from 0.113 to zero, because a title without plays has the smallest q. Choice modelers will recognize the first part: the sampling rule only moves the popularity term. Estimating q from the stream, as in Yi et al. (2019), gave 0.150 here. That method measures the chance that a title is in the batch, and in a catalog of 1,000 titles the largest hits appear about 5 times in each batch.
-
-(2) With the logQ correction, repeated titles in a batch can stay. In a simulation with a true coefficient of 1.50, keeping them gives 1.500 and masking them gives 1.523. For NDCG@10 the choice does not matter (0.189 versus 0.188).
-
-(3) A Semantic ID does not help a new title by itself. The model knows the shared prefix, but the last digit is new. Recall on new titles was exactly zero until I handled that digit separately, and then it was 0.027.
-
-(4) Three model sizes say little about a ceiling. From my three smallest models, the estimated ceiling was 0.277, and the 95% interval ran from 0.174 to no upper limit. Five sizes gave 0.159 (0.153 to 0.166).
-
-(5) Position bias alone earns an NDCG@10 of 0.53. On slates that Heron ordered at random, the logged order scores 0.53 and a new random order scores 0.24, because members play what sits at the top.
-
-(6) The plays that a dashboard credits to a page say little about personalization. On Heron, the personalized home page is credited with 24.1 plays per member. A holdout group that only sees popular titles credits 22.2 plays to its home page. Personalization itself added 2.8 plays per member in total (95% interval 0.9 to 4.8), and I only know this because of the holdout.
-
-(7) Several ideas from Parts 4 and 5 made no measurable difference here: watch time as an input, request-time features, event weights, the auxiliary genre target, the reward-based selection step, and Phase 1 of the LLM-style ranker. Most of these differences are no larger than the one between two training seeds of the same model. At this scale, a null result says little about a model with 1 billion parameters.
-
-## 7. One model for search and recommendation (Part 6)
-
-Part 6 reads Shopify's report on SID-LLM, one model that writes the semantic IDs (SIDs) of products for search and for recommendation (Kangaspunta et al., 2026). [`sid_llm.py`](src/evorec/sid_llm.py) has the pieces that the article discusses, and [`part6_generative_discovery.py`](examples/part6_generative_discovery.py) runs them on a simulated marketplace: 900 products, 2,419 listings from 150 merchants, three markets with their own valid catalogs, and 2,500 buyers whose sessions start with a query half of the time. A rule on product type and attributes stands in for the LLM judge, and OneDCG@10 follows the report's definition. The generator is a two-layer transformer with about 0.1M parameters, with an autoregressive (AR) head and a multi-token prediction (MTP) head on one backbone. All numbers below come from one simulated world; [`results/`](results/part6_generative_discovery.md) has the full tables.
-
-(1) What hurts a tokenizer is merging different products, not sharing IDs. With 3 levels of 16 codes, 58.8% of listings shared an ID with a different product, and search scored a OneDCG@10 of 0.340. With 32 codes per level, that share fell to 8.5%, near-duplicate listings still shared their IDs (36.5% unique), and the score rose to 0.390. Shopify found that fewer unique IDs gave better search, and I could not reproduce that part: adding a counter digit to the 32-code IDs, which makes every ID unique, raised the score to 0.443. In this simulator, the listings of one product are numbered consecutively, so the counter tells the model which product it is. Please check what your last digit encodes before you credit or blame uniqueness.
-
-(2) Joint-probability resolution gave no gain here. Recall@50 for next-week purchases was 0.175 with the joint rule and 0.174 with one product per ID (difference +0.002, 95% interval −0.019 to +0.025). Shopify's +15.8% came with 200 beam IDs for 50 slots, while this example decodes 50 IDs for 50 slots, so one product per ID already fills the list.
-
-(3) History compression and discovery streams did not change discovery recall (0.125 for both, difference +0.000, −0.023 to +0.027), although the streams added 14,808 examples: 6,099 first purchases of a product, 5,579 from a new merchant, and 3,130 in a new category. A purchase counts as a discovery if the buyer had no event with it before that session, because a click in the same session usually comes just before the purchase. Overall Recall@50 was 0.176 with raw histories and 0.175 with the new mix. On this log, 35% of sessions return to a product touched before, so recent engagement alone reaches a Recall@50 of 0.364, twice the generator's.
-
-(4) Multi-token decoding lost nothing here. With beam 20, MTP scored 0.382 against 0.377 for AR (+0.005, 0.001 to 0.010), in one pass instead of three (median 1.0 ms versus 2.7 ms on a CPU). Re-scoring MTP's candidates with the AR head gave exactly the AR result, which is expected, since the AR head is the only judge of the order. Shopify's MTP was worse on its own, and its ranker is a separate model with information of its own. In this simulator, a two-word query nearly determines all three codes, so treating the codes as independent costs little.
-
-(5) Incremental pool recall puts each generator in context. Removing the SID generator from a pool of four lowered pool recall by 2.9 points, a little less than item-to-item filtering (3.6). Removing recent engagement cost 14.4 points.
-
-(6) Token shares depend on how the examples are cut. Recommendation prompts here hold up to 20 events, so recommendation and discovery examples are 95.7% of the tokens and 74.6% of the loss tokens, while 2-word queries make search 3.0% of the tokens and 18.1% of the loss. Shopify's search sessions carry long queries and profiles, which reverses the picture for search (41.4% and 7.2%).
-
-Most of Shopify's gains did not appear at this scale, and I report that as it is. A simulator shows what its author built in. Here the buyers repeat often and the queries are short, so the Part 6 code is most useful as a set of tools (the index, the two resolution rules, OneDCG, pool recall) to run on your own logs.
-
-## 8. MovieLens-100K
+## 6. MovieLens-100K
 
 The license of MovieLens does not allow redistribution, so please download it from [GroupLens](https://grouplens.org/datasets/movielens/100k/) and pass the folder:
 
@@ -123,15 +135,18 @@ python examples/benchmark.py --dataset ml-100k --path /path/to/ml-100k --repeats
 
 Most members rated all their films within a short time, so a single cutoff date leaves fewer than 100 returning members. I hold out the last 20% of each member's ratings instead. This respects the order within a member, but a model can see what other members did later. The timestamps also record when a rating was typed and not when the film was watched.
 
-## 9. What this repository is not
+## 7. Tests
 
-(1) It is not a library for production. The catalogs have 1,000 to 1,700 titles, the event model has 0.2M parameters, and the nearest-neighbor index is about 30 lines of NumPy.
+```bash
+pytest -m "not slow"     # 3 to 5 minutes, no long training
+pytest                   # about 15 minutes, also runs every example on a tiny log
+```
 
-(2) It is not evidence about LLMs. The default backbone of the LLM-style ranker is a small transformer that has read only Heron logs. `part5_pretrained_llm.py` accepts a pretrained model from Hugging Face, but it was tested only with a small random network.
+Three test files connect the code to the articles. (1) [`test_article_numbers.py`](tests/test_article_numbers.py) recomputes every number that the articles compute, such as the 3.71 above. (2) [`test_article_snippets.py`](tests/test_article_snippets.py) runs the code blocks of the articles as printed and compares them with the library. (3) [`test_docs.py`](tests/test_docs.py) runs the code blocks of this page and of the guides, and checks the output and the links. If you find a number in an article that the code does not reproduce, please open an issue.
 
-(3) It is not a replication of the Netflix, Google, Kuaishou, Amazon, or Shopify results that the articles cite. Those ran on private data. [`docs/article_map.md`](docs/article_map.md) lists what is not covered and where the code is simpler than the original systems.
+The tables in `results/` come from the scripts in Section 3. Two of them use three simulated logs: `part4_cache_age.py --worlds 3` and `part5_adoption_path.py --worlds 3`. Two more scripts belong to the benchmark: [`tune.py`](examples/tune.py) repeats the search over settings on the validation period, and [`make_figures.py`](examples/make_figures.py) redraws the figures from the saved tables. Another version of PyTorch moved the NDCG@10 in these tables by up to 0.004, and recall on new titles, which rests on 371 plays, by up to 0.014. The conclusions did not change.
 
-## 10. References
+## 8. References
 
 The articles contain the full list. The implementations follow these papers most closely.
 
@@ -151,9 +166,10 @@ The articles contain the full list. The implementations follow these papers most
 14. Segaran, T. Programming Collective Intelligence. O'Reilly Media, 2007. The 26 ratings are adapted from Chapter 2.
 15. Sharma, A., Hofman, J. M., Watts, D. J. Estimating the Causal Impact of Recommendation Systems from Observational Data. EC, 2015.
 16. Xu, Q., Hsiao, K.-J., Bhattacharya, M. Towards Generalizable and Efficient Large-Scale Generative Recommenders. Netflix Technology Blog, 2026.
-17. Yi, X., Yang, J., Hong, L., et al. Sampling-Bias-Corrected Neural Modeling for Large Corpus Item Recommendations. RecSys, 2019.
-18. Zielnicki, K., Aridor, G., Bibaut, A., et al. The Value of Personalized Recommendations: Evidence from Netflix. arXiv:2511.07280, 2025.
+17. Yang, J., Yi, X., Cheng, D. Z., et al. Mixed Negative Sampling for Learning Two-tower Neural Networks in Recommendations. WWW Companion, 2020.
+18. Yi, X., Yang, J., Hong, L., et al. Sampling-Bias-Corrected Neural Modeling for Large Corpus Item Recommendations. RecSys, 2019.
+19. Zielnicki, K., Aridor, G., Bibaut, A., et al. The Value of Personalized Recommendations: Evidence from Netflix. arXiv:2511.07280, 2025.
 
-## 11. License
+## 9. License
 
-The code is released under the [MIT License](LICENSE). MovieLens-100K is not part of this repository and has its own terms (Section 8).
+The code is released under the [MIT License](LICENSE). MovieLens-100K is not part of this repository and has its own terms (Section 6).
